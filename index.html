@@ -295,17 +295,18 @@ async function preloadMedia(q){   // 進入遊戲前先把這題用到的圖片�
 const RULES = {quiz:["看清楚題目","選一個禮物盒拆開","答對拆到獎品，答錯是空盒"],
                song:["從歌曲中間隨機一段開始播放","聽出來就大聲說出歌名","主持人按「公布答案」後，再判定答對或答錯"],
                grid:["九宮格裡是一群長得很像的人","數一數符合題目條件的有幾個人","用說的回答，主持人按「公布答案」後，再判定答對或答錯"],
+               gridPick:["九宮格裡有 9 張圖","找出符合題目的是哪幾張","用說的回答，主持人按「公布答案」後，符合的會用綠框標出來，再判定答對或答錯"],
                gridName:["九宮格裡有 9 張圖","說出每張圖分別是誰","用說的回答，主持人按「公布答案」後，每張圖下面會出現答案，再判定答對或答錯"],
                sort:["畫面上有幾個項目，順序是亂的","隊伍用說的講出正確順序","主持人公布答案後判定答對或答錯"],
                tf:["畫面上有一句話","判斷這句話是真的還是假的","點選「真」或「假」，馬上公布答案"],
-               rhythm:["共 5 run，每 run 先預備 8 拍","再 8 拍依序亮起，拿起麥克風跟著念出每張圖","結束後由主持人判定有沒有完成"],
+               rhythm:["共 5 run，每 run 先預備 8 拍","再 8 拍依序亮起，拿起麥克風跟著念出每張圖","結束後由主持人判定成功或失敗"],
                buzz:["主持人念題，先舉手的隊伍回答","主持人判定對錯，答錯的隊伍這題不能再搶","先答對的隊伍勝出"]};
 // 抽卡、說明頁、開場大標題顯示的名稱：不露出題名，只顯示題型，每種題型隨機一個。同一題在這次開啟中固定用同一個，抽卡到開場看到的一樣
 const SHOW_TITLES = {quiz:["選擇題大挑戰","四選一！","禮物盒選選看","你選哪一個？"], song:["猜歌大考驗","前奏猜猜看","耳朵大挑戰","這首歌叫什麼？"], grid:["九宮格數人頭","火眼金睛","找找看有幾個"],
-  gridName:["九宮格猜猜看","這些是誰？","認人大挑戰"], sort:["排序大挑戰","誰先誰後？","順序排排看"], tf:["真假大考驗","是真的嗎？","真的假的？"], rhythm:["節奏大挑戰","跟著節奏念","節拍大考驗"], buzz:["搶答大挑戰"]};
+  gridName:["九宮格猜猜看","這些是誰？","認人大挑戰"], gridPick:["九宮格找找看","哪幾個符合？","火眼金睛"], sort:["排序大挑戰","誰先誰後？","順序排排看"], tf:["真假大考驗","是真的嗎？","真的假的？"], rhythm:["節奏大挑戰","跟著節奏念","節拍大考驗"], buzz:["搶答大挑戰"]};
 const SHOWN = new Map(), showTitle = q => { if(!SHOWN.has(q.id)){ const L = SHOW_TITLES[typeKey(q)] || [q.title]; SHOWN.set(q.id, L[Math.floor(Math.random()*L.length)]); } return SHOWN.get(q.id); };
 // 日系開場的三句描述：題目有 intro 就用題目的，否則用玩法的預設
-const INTRO = {quiz:["選擇題登場！","仔細看題目！","選一個禮物盒！"], song:["聽歌猜歌名！","耳朵打開！","大聲說出來！"], grid:["九宮格數人頭！","眼睛睜大！","數清楚幾個人！"], gridName:["九宮格猜猜看！","眼睛睜大！","說出每張是誰！"], sort:["順序大挑戰！","腦袋轉一轉！","排出正確順序！"], tf:["真假大考驗！","是真的還是假的？","憑直覺選！"], rhythm:["跟著節拍！","念出亮起的圖！","5 run 不停歇！"], buzz:["加賽！","搶答決勝負！","先答對就贏！"]};
+const INTRO = {quiz:["選擇題登場！","仔細看題目！","選一個禮物盒！"], song:["聽歌猜歌名！","耳朵打開！","大聲說出來！"], grid:["九宮格數人頭！","眼睛睜大！","數清楚幾個人！"], gridName:["九宮格猜猜看！","眼睛睜大！","說出每張是誰！"], gridPick:["九宮格找找看！","眼睛睜大！","哪幾個符合？"], sort:["順序大挑戰！","腦袋轉一轉！","排出正確順序！"], tf:["真假大考驗！","是真的還是假的？","憑直覺選！"], rhythm:["跟著節拍！","念出亮起的圖！","5 run 不停歇！"], buzz:["加賽！","搶答決勝負！","先答對就贏！"]};
 // 每一題各自指定題型 type：quiz 影片選擇題 / rhythm 節奏 / song 猜歌 / grid 九宮格找人 / sort 排序 / match 配對 / reveal 看圖猜詞 / tf 真假題。題型和六大類無關，同一類可以混用
 const BANK0 = [
   [0,"腦筋急轉彎","quiz"],[0,"冷知識","tf"],[0,"猜人臉","grid"],
@@ -367,7 +368,7 @@ function heart(x,y,s,col){ g.save(); g.translate(x,y); g.scale(s/20,s/20); g.fil
   g.beginPath(); g.moveTo(0,8); g.bezierCurveTo(-14,-2,-8,-14,0,-6); g.bezierCurveTo(8,-14,14,-2,0,8); g.fill(); g.restore(); }
 
 // ===== 音效（Web Audio 合成，零外部音檔）=====
-const CFG_DEF = {music:.6, sfx:.8, calm:false, sw:true, tts:true, voice:"", rate:1.3}, CFG = Object.assign({}, CFG_DEF);
+const CFG_DEF = {music:.4, sfx:.8, calm:false, sw:true, tts:true, voice:"", rate:1.3}, CFG = Object.assign({}, CFG_DEF);
 try{ Object.assign(CFG, JSON.parse(localStorage.getItem("pkq-cfg")) || {}); }catch(e){}
 let SFXM = null;   // 所有音效先經過這個總音量，再送到喇叭
 function dst(c){ if(!SFXM || SFXM.ctx !== c){ const gn = c.createGain(); gn.gain.value = CFG.sfx; gn.connect(c.destination); SFXM = {ctx:c, gn}; } return SFXM.gn; }
@@ -897,10 +898,10 @@ function drawFace(x,y,s,c){
 const TYPE_INFO = {
   quiz:{name:"選擇題（拆禮物）", desc:"畫面出一個題目和四個選項（四個禮物盒），選一個拆開，答對拆到獎品。系統自動判定。", sample:'{type:"quiz", qs:[\n  {q:"題目", o:["選項A","選項B","選項C","選項D"], a:0}\n]}  // a 是正確選項的編號，0 是第一個'},
   song:{name:"猜歌", desc:"一題只猜一首：這題有指定歌就播那首，沒指定就從猜歌歌單抽。從歌曲中間隨機一段開始播，答題者用講的，主持人判定。可以暫停、換段落、點時間軸跳到別的位置。", sample:'{type:"song", songs:[\n  {q:"請講出這首歌的歌名", title:"歌名", yt:"YouTube 網址"}\n]}  // 沒有 YouTube 網址時可以改上傳音檔'},
-  grid:{name:"九宮格", desc:"九張圖，有兩種玩法：數一數符合條件的有幾個（公布時用綠框標出是哪幾個），或說出每張圖分別是誰（公布時每張圖下面顯示答案）。隊伍用講的，主持人判定。", sample:'{type:"grid", rounds:[\n  {q:"「戴眼鏡」的有幾個人？", targets:[1,4], cells:[{img:圖片}, …共 9 張]}\n]}  // targets 是符合條件的格子編號（0 到 8），答案人數就是它的數量'},
+  grid:{name:"九宮格", desc:"九張圖，有三種玩法：數一數符合條件的有幾個、選出符合條件的是哪幾格（這兩種公布時都用綠框標出符合的格子），或說出每張圖分別是誰（公布時每張圖下面顯示答案）。隊伍用講的，主持人判定。", sample:'{type:"grid", rounds:[\n  {q:"「戴眼鏡」的有幾個人？", targets:[1,4], cells:[{img:圖片}, …共 9 張]}\n]}  // targets 是符合條件的格子編號（0 到 8），答案人數就是它的數量'},
   sort:{name:"排序", desc:"畫面給亂序的項目，隊伍口頭講順序，主持人公布正確順序後判定，可以更正。", sample:'{type:"sort", rounds:[\n  {q:"請由早到晚排序", items:["最早","第二","第三","最晚"]}\n]}  // items 要照正確順序寫，畫面會自動打亂'},
   tf:{name:"真假題", desc:"一句話，點「真」或「假」，馬上公布答案與說明。系統自動判定。", sample:'{type:"tf", rounds:[\n  {q:"陳述句", a:true, note:"答案公布後顯示的說明"}\n]}  // a 是 true 代表這句話是真的'},
-  rhythm:{name:"節奏遊戲", desc:"跟著節拍念出亮起的圖片，共 5 run，不用作答，結束後主持人按完成或未完成。", sample:'{type:"rhythm"}  // 圖片在檔案開頭的 PHOTO_SRC，至少 4 張'},
+  rhythm:{name:"節奏遊戲", desc:"跟著節拍念出亮起的圖片，共 5 run，不用作答，結束後主持人按成功或失敗。", sample:'{type:"rhythm"}  // 圖片在檔案開頭的 PHOTO_SRC，至少 4 張'},
   buzz:{name:"搶答題（加賽用）", desc:"只在最高分同分的加賽出現，不會出現在首頁抽題。加賽時會先隨機抽分類，再從那個分類的搶答題抽一組。主持人念題，點先舉手的隊伍，再判定對錯。", sample:'{type:"buzz", rounds:[\n  {q:"題目", answer:"答案"}\n]}'},
 };
 // 題型說明卡片的內容：在編輯畫面要填什麼、在試算表要填哪幾欄（給主持人看，不放程式格式）
@@ -914,13 +915,15 @@ const TYPE_HELP = {
   buzz:{edit:["<b>題目</b>，主持人會念出來","<b>答案</b>，答對、全部答錯或時間到才會公布"], csv:"題目內容欄、答案欄"},
 };
 const esc = v => String(v).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const typeKey = q => q.type === "grid" && q.rounds && q.rounds[0] && q.rounds[0].mode === "name" ? "gridName" : q.type;   // 說明頁和開場字幕用：九宮格分兩種玩法
-const introOf = q => ({lines: q.intro || INTRO[typeKey(q)], big: `${showTitle(q)}！`, own: !!q.intro});
+const typeKey = q => { const m = q.type === "grid" && q.rounds && q.rounds[0] && q.rounds[0].mode; return m === "name" ? "gridName" : m === "pick" ? "gridPick" : q.type; };   // 說明頁和開場字幕用：九宮格分兩種玩法
+// 開場大標題：題型名稱本身已經是「四選一！」「你選哪一個？」這種結尾時，不再多加驚嘆號
+const bigOf = q => { const t = showTitle(q); return /[！？!?]$/.test(t) ? t : t + "！"; };
+const introOf = q => ({lines: q.intro || INTRO[typeKey(q)], big: bigOf(q), own: !!q.intro});
 function bankRounds(q){   // 這一題實際會用到的內容（沒指定就是占位內容）
   if(q.type === "quiz") return pick1(q.qs, QS, q).map(r => `${r.q}　選項：${r.o.map((t,i) => (i === r.a ? "★" : "") + t).join("、")}`);
   if(q.type === "song" && !(q.songs && q.songs.length)) return [listId(SONGLIST) ? "從猜歌歌單隨機抽一首" : "從猜歌歌單隨機抽一首（還沒設定歌單，會先用占位旋律）"];
   if(q.type === "song") return pick1(q.songs, SONGS, q).map(r => `歌名：${r.title}${ytId(r.yt) ? "（YouTube）" : r.src ? "（音檔）" : "（占位旋律）"}${r.start != null ? `，從 ${mmss(r.start)} 開始播` : ""}`);
-  if(q.type === "grid") return pick1(q.rounds, gridRounds(q), q).map(r => r.mode === "name" ? `${r.q}　答案：${r.names.map((v,i) => `${i+1}. ${v}`).join("、")}` : `${r.q}　答案：${r.targets.length} 人（第 ${r.targets.map(i => i+1).join("、")} 格）`);
+  if(q.type === "grid") return pick1(q.rounds, gridRounds(q), q).map(r => r.mode === "name" ? `${r.q}　答案：${r.names.map((v,i) => `${i+1}. ${v}`).join("、")}` : r.mode === "pick" ? `${r.q}　答案：第 ${r.targets.map(i => i+1).join("、")} 格` : `${r.q}　答案：${r.targets.length} 人（第 ${r.targets.map(i => i+1).join("、")} 格）`);
   if(q.type === "sort") return pick1(q.rounds, ROUND_DATA.sort, q).map(r => `${r.q}　正確順序：${r.items.join(" → ")}`);
   if(q.type === "buzz") return pick1(q.rounds, BUZZ0, q).map(r => `${r.q}　答案：${r.answer}`);
   if(q.type === "tf") return pick1(q.rounds, ROUND_DATA.tf, q).map(r => `${r.q}　答案：${r.a ? "真" : "假"}　${r.note || ""}`);
@@ -1023,7 +1026,7 @@ function edNormalize(q){ const t = q.type, key = rk(t); q.title = q.title.trim()
   if(t === "buzz") q.rounds = q.rounds.map(r => ({q:r.q.trim(), answer:(r.answer || "").trim()}));
   if(t === "sort") q.rounds = q.rounds.map(r => ({q:r.q.trim(), items:r.items.map(x => x.trim()).filter(Boolean), ...(r.imgs && r.imgs.length === r.items.length ? {imgs:r.imgs} : {})}));
   if(t === "tf") q.rounds = q.rounds.map(r => ({q:r.q.trim(), a:!!r.a, note:r.note.trim()}));
-  if(t === "grid") q.rounds = q.rounds.map(r => ({q:r.q.trim(), targets:[...r.targets].sort((a,b) => a-b), cells:r.cells, ...(r.mode === "name" ? {mode:"name", names:r.names.map(v => (v || "").trim())} : {})}));
+  if(t === "grid") q.rounds = q.rounds.map(r => ({q:r.q.trim(), targets:[...r.targets].sort((a,b) => a-b), cells:r.cells, ...(r.mode === "name" ? {mode:"name", names:r.names.map(v => (v || "").trim())} : r.mode === "pick" ? {mode:"pick"} : {})}));
   ["qs","songs","rounds","photos"].forEach(k => { if(k !== key) delete q[k]; }); }
 function edCheck(q){ if(!q.title) return "請填題名"; const t = q.type, R = q[rk(t)];
   if(t !== "rhythm" && t !== "song" && !R.length) return "至少要有一" + ROUND_LABEL[t];   // 猜歌沒有指定歌：從猜歌歌單抽
@@ -1132,7 +1135,7 @@ function csvToBank(text){ let rows = parseCSV(text), head = (rows.shift() || [])
       let names = ans.split(/\n/).map(v => v.trim()).filter(Boolean); if(names.length !== 9){ const alt = ans.split(/[\n,，、]/).map(v => v.trim()).filter(Boolean); if(alt.length === 9) names = alt; }   // 一行一個；用逗號隔開也可以
       if(names.length !== 9) return errs.push(at + `九宮格「說出每張是誰」要剛好 9 個答案，一行一個（或用逗號隔開），這題填了 ${names.length} 個`);
       if(ph.length && ph.length !== 9) return errs.push(at + `九宮格要剛好 9 張照片，這題上傳了 ${ph.length} 張`); const cells = BLANK.grid().cells; ph.forEach((u,i) => cells[i].img = u); x = {q:qq, mode:"name", names, targets:[], cells}; }
-    else if(t === "grid"){ const tg = [...new Set(ans.split(/[,，、\s]+/).filter(Boolean).map(v => +v - 1))].sort((a,b) => a-b); if(!tg.length || tg.some(v => !(v >= 0 && v < 9))) return errs.push(at + "九宮格的答案要填格子編號 1～9，多個用逗號隔開"); if(ph.length && ph.length !== 9) return errs.push(at + `九宮格要剛好 9 張照片，這題上傳了 ${ph.length} 張`); const cells = BLANK.grid().cells; ph.forEach((u,i) => cells[i].img = u); x = {q:qq, targets:tg, cells}; }
+    else if(t === "grid"){ const tg = [...new Set(ans.split(/[,，、\s]+/).filter(Boolean).map(v => +v - 1))].sort((a,b) => a-b); if(!tg.length || tg.some(v => !(v >= 0 && v < 9))) return errs.push(at + "九宮格的答案要填格子編號 1～9，多個用逗號隔開"); if(ph.length && ph.length !== 9) return errs.push(at + `九宮格要剛好 9 張照片，這題上傳了 ${ph.length} 張`); const cells = BLANK.grid().cells; ph.forEach((u,i) => cells[i].img = u); x = {q:qq, targets:tg, cells, ...(/哪幾|哪些/.test(g("玩法")) ? {mode:"pick"} : {})}; }
     n.rows.push(x); });
   const ok = out.filter(n => n.type === "rhythm" || n.list || n.rows.length);   // 表單的回覆：有問題的題目跳過，其他照常匯入
   if(errs.length && !FORM) throw new Error(errs.slice(0,6).join("\n") + (errs.length > 6 ? `\n…還有 ${errs.length-6} 個問題` : ""));
@@ -1377,7 +1380,7 @@ function Quiz(kind = "quiz"){
   const pb = () => song ? [playB] : [];   // 猜歌公布答案、判定、時間到之後都還能繼續聽
   const btns = () => (phase === "judged" ? [fixB,...pb(),nextB] : phase === "timeout" ? [...pb(),endB] : phase === "shown" ? [...pb(),rightP,wrongP] : phase === "ask" ? (song ? [jumpB,playB,showB] : grid ? [showB] : []) : []).filter(Boolean);   // 猜歌、九宮格：主持人不一定知道答案，先「公布答案」再判定對錯
   const setPads = () => { s.pads = [...pads, ...btns()]; s.layout(); };
-  const ansText = () => song ? (q.title || "（歌名讀取中）") : grid ? (q.mode === "name" ? "見每張圖下方" : `${q.targets.length} 人`) : `${"ABCD"[q.a]}　${q.o[q.a]}`;
+  const ansText = () => song ? (q.title || "（歌名讀取中）") : grid ? (q.mode === "name" ? "見每張圖下方" : q.mode === "pick" ? `第 ${q.targets.map(i => i+1).join("、")} 格` : `${q.targets.length} 人`) : `${"ABCD"[q.a]}　${q.o[q.a]}`;
   const say = (main, color) => { rev = true; banner = song ? {text:main, color} : {text:main, sub:`答案：${ansText()}`, color}; };
   const s = {showScore:true, guard:true, noBgm:true, game:true, qbgm:!song, pads:[],
     layout(){ const pt = W < H, short = !pt && H < 520, cx = W/2, cw = W-32, qs = short ? Math.max(15, Math.min(24*u, 20)) : Math.max(17,24*u), y0 = short ? insT+34 : insT+62*u+14, ss = short ? 20 : 22*u+8;
@@ -1402,7 +1405,7 @@ function Quiz(kind = "quiz"){
       if(phase === "shown"){ if(p === rightP) return judge(true); if(p === wrongP) return judge(false); return; }
       if(phase !== "ask") return;
       if(p === rightP) return judge(true); if(p === wrongP) return judge(false);
-      if(p === showB){ SFX.pop(); tm.stop(); phase = "shown"; rev = true; banner = song || (grid && q.mode === "name") ? null : {text:`答案：${ansText()}`, color:C.gold}; if(grid) revealGrid(); setPads(); return; }   // 說出每張是誰：答案標在每張圖下面，不用橫幅蓋住圖
+      if(p === showB){ SFX.pop(); tm.stop(); phase = "shown"; rev = true; banner = song || (grid && (q.mode === "name" || q.mode === "pick")) ? null : {text:`答案：${ansText()}`, color:C.gold}; if(grid) revealGrid(); setPads(); return; }   // 說出每張是誰：答案標在每張圖下面，不用橫幅蓋住圖
       if(song){ if(p === jumpB){ SFX.pop(); pl.jump(); } else if(p === playB){ SFX.pop(); pl.toggle(); } return; }
       if(!grid && p.idx !== undefined) answer(p.idx); },
     update(dt){
@@ -1445,7 +1448,8 @@ function Quiz(kind = "quiz"){
     g.save(); if(p.dim) g.globalAlpha = .3; const sc = 1+.08*rv; if(sc !== 1){ g.translate(x,y); g.scale(sc,sc); g.translate(-x,-y); }
     g.fillStyle = "rgba(2,8,22,.4)"; g.beginPath(); g.roundRect(x-sz,y-sz+r*.08,sz*2,sz*2,sz*.14); g.fill();
     drawFace(x,y,sz,p.cell);
-    if(p.state === "win"){ g.strokeStyle = C.green; g.lineWidth = 6; g.beginPath(); g.roundRect(x-sz,y-sz,sz*2,sz*2,sz*.14); g.stroke(); g.lineWidth = r*.12; g.lineCap = "round"; g.beginPath(); g.moveTo(x-r*.35,y+r*.02); g.lineTo(x-r*.1,y+r*.28); g.lineTo(x+r*.4,y-r*.3); g.strokeStyle = C.green; g.stroke(); }
+    if(p.state === "win"){ g.strokeStyle = C.green; g.lineWidth = 6; g.beginPath(); g.roundRect(x-sz,y-sz,sz*2,sz*2,sz*.14); g.stroke(); if(q.mode === "pick"){ const bx = x+sz*.72, by = y-sz*.72, br = sz*.24; g.fillStyle = C.green; g.beginPath(); g.arc(bx,by,br,0,7); g.fill(); g.lineWidth = br*.28; g.lineCap = "round"; g.beginPath(); g.moveTo(bx-br*.45,by); g.lineTo(bx-br*.1,by+br*.38); g.lineTo(bx+br*.5,by-br*.38); g.strokeStyle = "#fff"; g.stroke(); }
+      else { g.lineWidth = r*.12; g.lineCap = "round"; g.beginPath(); g.moveTo(x-r*.35,y+r*.02); g.lineTo(x-r*.1,y+r*.28); g.lineTo(x+r*.4,y-r*.3); g.strokeStyle = C.green; g.stroke(); } }
     if(p.state === "name"){ const hh = sz*.42; g.save(); g.beginPath(); g.roundRect(x-sz,y-sz,sz*2,sz*2,sz*.14); g.clip(); g.fillStyle = "rgba(4,12,28,.8)"; g.fillRect(x-sz,y+sz-hh,sz*2,hh); g.restore();   // 每張圖下面的答案
       txt((q.names || [])[p.idx] || "", x, y+sz-hh/2, {size:Math.max(12,sz*.26), w:900, c:C.gold, maxW:sz*1.84}); g.strokeStyle = C.gold; g.lineWidth = 4; g.beginPath(); g.roundRect(x-sz,y-sz,sz*2,sz*2,sz*.14); g.stroke(); }
     g.restore(); }
@@ -1563,8 +1567,8 @@ function Rhythm(){
       txt(p16 < 8 ? `預備… ${8-p16}` : "跟著念！",W/2,insT+(W < 520 ? 94 : 62*u+10),{size:24*u+4,w:900,c:p16 < 8 ? C.fg : C.coral,glow:12,stroke:"rgba(0,0,0,.5)",sw:5,sc:1+pulse*.1});
       for(let k=0;k<16;k++){ const x = W/2 + (k-7.5)*Math.min(18*u+4,(W-40)/17), y = H-insB-(W < 640 ? 66 : 34*u), on = k <= p16 && count > 0; g.fillStyle = on ? (k<8 ? C.cyan : C.coral) : "rgba(255,255,255,.15)"; g.shadowColor = on ? (k<8?C.cyan:C.coral) : "transparent"; g.shadowBlur = on ? 10 : 0; g.beginPath(); g.arc(x,y,(on && k===p16 ? 6+pulse*3 : 4.5)*u+1,0,7); g.fill(); g.shadowBlur = 0; }
       if(W >= 640) txt("拿起麥克風，念出亮起的圖片",W/2,H-insB-12,{size:12*u+2,w:500,c:C.fg,a:.7}); }};
-  function startJudge(){ MUSIC.playbackRate = 1; SFX.cheer(); const v0 = MUSIC.volume, t0 = performance.now(), fadeT = setInterval(() => { const k = (performance.now()-t0)/700; if(k >= 1){ clearInterval(fadeT); MUSIC.pause(); MUSIC.volume = v0; } else MUSIC.volume = v0*(1-k); }, 40); judging = true; okP = miniPad("完成",C.green); noP = miniPad("未完成",C.coral); s.pads = [okP,noP]; s.layout(); }   // 結束後由主持人判定；漏念次數是參考依據
-  function endRhythm(ok){ finishQuestion({title: ok ? "挑戰完成！" : "挑戰未完成", good:ok, color: ok ? C.gold : C.red, score: ok ? 1 : 0, lines:[ok ? "完成挑戰得 1 分" : "未完成，這題 0 分"]}); }
+  function startJudge(){ MUSIC.playbackRate = 1; SFX.cheer(); const v0 = MUSIC.volume, t0 = performance.now(), fadeT = setInterval(() => { const k = (performance.now()-t0)/700; if(k >= 1){ clearInterval(fadeT); MUSIC.pause(); MUSIC.volume = v0; } else MUSIC.volume = v0*(1-k); }, 40); judging = true; okP = miniPad("成功",C.green); noP = miniPad("失敗",C.coral); s.pads = [okP,noP]; s.layout(); }   // 結束後由主持人判定；漏念次數是參考依據
+  function endRhythm(ok){ finishQuestion({title: ok ? "挑戰成功！" : "挑戰失敗", good:ok, color: ok ? C.gold : C.red, score: ok ? 1 : 0, lines:[ok ? "挑戰成功得 1 分" : "挑戰失敗，這題 0 分"]}); }
   function newRun(){ const own = ((CUR && CUR.q && CUR.q.photos) || []).map(imgOf).filter(Boolean), k = shuf(own.length >= 4 ? own : PHOTOS).slice(0,4); cells = shuf([...k,...k]); tiles.forEach((p,i) => { p.photo = cells[i]; p.lit = false; p.done = false; setTimeout(() => p.pop(), i*40); }); cur = -1; }
   function step(n){ run = Math.floor((n-1)/16); p16 = (n-1)%16;
     if(p16 === 0){ newRun(); MUSIC.playbackRate = RATE[run] || 1; }   // 音樂跟著變速，拍子是照音樂的播放位置算的，所以亮格子也一起變慢
@@ -1740,6 +1744,7 @@ function Draw(ci, otPool){   // otPool：加賽時從這些搶答題裡抽
 // ===== 場景 3：題目說明（按 START 才開始，之後接日系開場）=====
 // ===== 說明頁的玩法示意：每種題型一段會循環播放的小動畫 =====
 function demoDraw(type,d){
+  const pickM = type === "gridPick"; if(type === "gridName" || pickM) type = "grid";
   const P = {quiz:6, song:7, grid:7, rhythm:8, sort:8, tf:6}[type] || 6, t = T % P, w = d.w, h = d.h-12, x0 = d.x-w/2, y0 = d.y+6, cx = d.x, cy = y0+h*.44, k = Math.min(h*.6, w/5), c01 = v => clamp(v,0,1);
   g.save(); g.fillStyle = "rgba(0,0,0,.35)"; g.strokeStyle = "rgba(95,208,255,.5)"; g.lineWidth = 2; g.beginPath(); g.roundRect(x0,y0,w,h,12); g.fill(); g.stroke();
   const cap = a => txt(a,cx,y0+h-Math.max(12,h*.1),{size:Math.max(12,h*.1),w:900,c:C.gold,maxW:w-16,stroke:"rgba(0,0,0,.6)",sw:4}),
@@ -1761,10 +1766,10 @@ function demoDraw(type,d){
     const cs = Math.min(h*.27,w*.09), gx = x0+w*.3, sel = [1,4,8], gp = i => [gx+(i%3-1)*cs*1.15, cy+(Math.floor(i/3)-1)*cs*1.15];
     for(let i=0;i<9;i++){ const [x,y] = gp(i); face(x,y,cs,i*2+Math.floor(i/3)); }
     if(t > 4.6) sel.forEach(i => { const [x,y] = gp(i); g.strokeStyle = C.green; g.lineWidth = 4; g.beginPath(); g.roundRect(x-cs/2,y-cs/2,cs,cs,cs*.15); g.stroke(); });
-    if(t > 1.2 && t < 4.6){ txt("🗣️",x0+w*.62,cy,{size:k*.5,f:EMO}); g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x0+w*.7,cy-k*.32,w*.18,k*.5,8); g.fill(); txt(t > 2.6 ? "3 個！" : "嗯…",x0+w*.79,cy-k*.07,{size:Math.max(12,k*.22),w:900,c:"#1a2a44"}); }
+    if(t > 1.2 && t < 4.6){ txt("🗣️",x0+w*.62,cy,{size:k*.5,f:EMO}); g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x0+w*.7,cy-k*.32,w*.18,k*.5,8); g.fill(); txt(t > 2.6 ? (pickM ? "2、5、9！" : "3 個！") : "嗯…",x0+w*.79,cy-k*.07,{size:Math.max(12,k*.22),w:900,c:"#1a2a44"}); }
     if(t >= 3.4 && t < 4.6) pill(x0+w*.79,cy+k*.5,"答對",C.green,t > 4);
-    if(t >= 4.6) txt("答案：3 人",x0+w*.76,cy,{size:Math.max(14,k*.3),w:900,c:C.gold});
-    cap(t < 3.4 ? "數一數有幾個人，用說的回答" : t < 4.6 ? "主持人公布答案，再判定對錯" : "公布答案，標出是哪幾個人"); }
+    if(t >= 4.6) txt(pickM ? "第 2、5、9 格" : "答案：3 人",x0+w*.76,cy,{size:Math.max(14,k*.3),w:900,c:C.gold});
+    cap(t < 3.4 ? (pickM ? "找出符合的是哪幾張，用說的回答" : "數一數有幾個人，用說的回答") : t < 4.6 ? "主持人公布答案，再判定對錯" : pickM ? "公布答案，標出是哪幾張" : "公布答案，標出是哪幾個人"); }
   else if(type === "sort"){
     const bw = w*.4, bh = k*.2, rows = [0,1,2,3], ord = [2,0,3,1], sorted = t > 3.5, ey = easeOut(c01((t-3.5)/.8));
     rows.forEach(i => { const to = rows.indexOf(i), y = cy-bh*3+((sorted ? lerp(ord.indexOf(i),i,ey) : ord.indexOf(i)))*bh*1.6; g.fillStyle = "#16324f"; g.strokeStyle = sorted ? C.gold : C.cyan; g.lineWidth = 2; g.beginPath(); g.roundRect(cx-bw/2,y-bh/2,bw,bh,6); g.fill(); g.stroke(); txt(sorted ? String(i+1) : "ABCD"[ord.indexOf(i)],cx-bw/2+bh*.6,y,{size:bh*.6,f:DISP,w:900,c:sorted ? C.gold : C.cyan}); });
@@ -1779,20 +1784,20 @@ function demoDraw(type,d){
     for(let i=0;i<8;i++){ const [x,y] = gp(i), on = t >= 2.5 && t < 6 && Math.floor((t-2.5)/.45) === i; g.fillStyle = on ? C.gold : "#2b4a6e"; g.beginPath(); g.roundRect(x-ts/2,y-ts/2,ts,ts,6); g.fill(); txt(["🐱","🐶","🐰","🦊","🐱","🐶","🐰","🦊"][i],x,y,{size:ts*.55,f:EMO}); }
     if(t < 2.5){ for(let i=0;i<8;i++){ g.fillStyle = i < t/2.5*8 ? C.cyan : "rgba(255,255,255,.2)"; g.beginPath(); g.arc(x0+w*.1+ts*.6+i*ts*.55,cy+ts*1.6,3.5,0,7); g.fill(); } cap("先預備 8 拍"); }
     else if(t < 6){ txt("🎤",x0+w*.78,cy,{size:k*.5,f:EMO}); g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x0+w*.64,cy-k*.65,w*.22,k*.3,8); g.fill(); txt("念出來！",x0+w*.75,cy-k*.5,{size:Math.max(11,k*.17),w:900,c:"#1a2a44"}); cap("亮起的圖，拿起麥克風跟著念"); }
-    else { pill(x0+w*.66,cy,"完成",C.green,t > 7); pill(x0+w*.86,cy,"未完成",C.coral,false); hand(lerp(x0+w*.9,x0+w*.66,easeOut(c01(t-6))),cy+k*.4,t > 7 && t < 7.5 ? 1 : 0); cap("結束後由主持人判定有沒有完成"); } }
+    else { pill(x0+w*.66,cy,"成功",C.green,t > 7); pill(x0+w*.86,cy,"失敗",C.coral,false); hand(lerp(x0+w*.9,x0+w*.66,easeOut(c01(t-6))),cy+k*.4,t > 7 && t < 7.5 ? 1 : 0); cap("結束後由主持人判定成功或失敗"); } }
   g.restore(); }
 const BOX_COLORS = ["#5fd0ff","#8b7bff","#D9B26A","#35c98a"];
 function Brief(q, resume, preview){
   let starting = false;
-  const c = CATS[q.cat], team = curTeam(), rules = OT ? [...(OT.preview ? ["預覽加賽版：不會計分，也不影響比賽"] : []), `加賽：${otVs()}`, ...RULES.buzz, `每題限時 ${QTIME} 秒`] : [preview ? "預覽模式：不會計分，也不影響比賽" : `挑戰隊伍：${team.name}`, ...(resume ? ["上次在這題中斷，按 START 重新開始這題"] : []), ...RULES[typeKey(q)], q.type === "rhythm" ? "完成挑戰得 1 分" : `限時 ${QTIME} 秒，答對得 1 分`].concat(q.placeholder ? ["（占位題目，正式題目待提供）"] : []);
-  const lines = q.intro || INTRO[typeKey(q)], big = `${showTitle(q)}！`, next = OT ? () => OTBuzz(q) : q.type === "rhythm" ? () => Rhythm() : ["quiz","song","grid"].includes(q.type) ? () => Quiz(q.type) : () => Round(q.type);
+  const c = CATS[q.cat], team = curTeam(), rules = OT ? [...(OT.preview ? ["預覽加賽版：不會計分，也不影響比賽"] : []), `加賽：${otVs()}`, ...RULES.buzz, `每題限時 ${QTIME} 秒`] : [preview ? "預覽模式：不會計分，也不影響比賽" : `挑戰隊伍：${team.name}`, ...(resume ? ["上次在這題中斷，按 START 重新開始這題"] : []), ...RULES[typeKey(q)], q.type === "rhythm" ? "挑戰成功得 1 分" : `限時 ${QTIME} 秒，答對得 1 分`].concat(q.placeholder ? ["（占位題目，正式題目待提供）"] : []);
+  const lines = q.intro || INTRO[typeKey(q)], big = bigOf(q), next = OT ? () => OTBuzz(q) : q.type === "rhythm" ? () => Rhythm() : ["quiz","song","grid"].includes(q.type) ? () => Quiz(q.type) : () => Round(q.type);
   const start = new Pad({r:80,pill:[1.3,.56],color:c.color === "#003255" ? "#4aa3df" : c.color,custom:(x,y,r) => txt("START",x,y,{size:r*.3,f:DISP,w:900,c:"#fff",ls:2,stroke:"rgba(0,0,0,.3)",sw:3})}), back = backPad();
   return {pads: OT && !OT.preview ? [start] : [start,back], muffle:true,
     metrics(){ const rs = Math.max(13, Math.min(18*u+2, W*.045)), gap = rs*1.75, y1 = hdrBottom(hdrSz())+16+rs/2, yEnd = y1+(rules.length-1)*gap+rs/2; return {rs,gap,y1,yEnd}; },
-    layout(){ const m = this.metrics(), top = m.yEnd+14, bot = H-insB-34, ah = bot-top, dh = ah >= 300 ? Math.min(ah*.45, 210) : 0, ah2 = ah-dh; this.demo = {x:W/2, y:top, w:Math.min(W-32,560), h:dh}; start.r = Math.min(W*.2, ah2/2.5, 100*u*1.1); start.x = W/2; start.y = top + dh + ah2/2; back.x = 16+back.r; back.y = H-insB-16-back.r; },
+    layout(){ const m = this.metrics(), top = m.yEnd+14, bot = H-insB-34, ah = bot-top, dh = ah >= 200 ? Math.min(ah*.5, 210) : 0, ah2 = ah-dh; this.demo = {x:W/2, y:top, w:Math.min(W-32,560), h:dh}; start.r = Math.min(W*.2, ah2/2.5, 100*u*1.1); start.x = W/2; start.y = top + dh + ah2/2; back.x = 16+back.r; back.y = H-insB-16-back.r; },   // 玩法動畫：電腦瀏覽器視窗常常不夠高，剩 200px 就畫，和 START 鈕各分一半
     draw(){ header(OT ? `${c.en}・SUDDEN DEATH` : `${c.en}・RUN ${S.run}`, showTitle(q), hdrSz()); const m = this.metrics();
       rules.forEach((r,i) => txt(r,W/2,m.y1+i*m.gap,{size:m.rs,w:i ? 500 : 900,c:i ? C.fg : C.gold,maxW:W-40,stroke:"rgba(0,0,0,.4)",sw:4,a:r.startsWith("（") ? .6 : 1}));
-      if(this.demo && this.demo.h && !OT && q.type !== "buzz") demoDraw(q.type,this.demo);
+      if(this.demo && this.demo.h && !OT && q.type !== "buzz") demoDraw(typeKey(q),this.demo);
       start.glow = .25 + .25*Math.sin(T*4); },
     onPad(p){ if(p === back){ SFX.pop(); if(preview){ returnFromPreview(); return; } if(resume) releaseQuestion(q); go(Home); return; }
       if(starting) return; starting = true; SFX.boom(); ring(start.x,start.y,start.color,20,500,.8,6); burst(start.x,start.y,40,[start.color,C.gold,"#fff"],9);
@@ -1890,7 +1895,7 @@ function otRound(q){   // 把各題型轉成搶答用的格式：q 題目、opts
     const cards = o.map((k,i) => ({text:r.items[k], img:(r.imgs || [])[k] || "", ord:k, i})); return {q:r.q, opts:[], cards, answer:r.items.join(" → "), order:"正確順序：" + cards.slice().sort((a,b) => a.ord-b.ord).map(c => "ABCDE"[c.i]).join(" → ")}; }
   if(q.type === "song"){ const song = {...(q.songs && q.songs.length ? one(q.songs) : listId(SONGLIST) ? {q:"請講出這首歌的歌名", list:true, title:""} : one(SONGS))};
     return {q:"請講出這首歌的歌名", opts:[], song, get answer(){ return song.title || "（歌名讀取中）"; }}; }
-  if(q.type === "grid"){ const r = pick1(q.rounds, gridRounds(q), q)[0]; return {q:r.q, opts:[], grid:r, answer:r.mode === "name" ? "" : `${r.targets.length} 人`, sub:r.mode === "name" ? "" : `答案：${r.targets.length} 人`}; }
+  if(q.type === "grid"){ const r = pick1(q.rounds, gridRounds(q), q)[0]; return {q:r.q, opts:[], grid:r, answer:r.mode === "name" ? "" : r.mode === "pick" ? `第 ${r.targets.map(i => i+1).join("、")} 格` : `${r.targets.length} 人`, sub:r.mode === "name" ? "" : r.mode === "pick" ? `答案：第 ${r.targets.map(i => i+1).join("、")} 格` : `答案：${r.targets.length} 人`}; }
   return {...pick1(q.rounds, BUZZ0, q)[0], opts:[]}; }
 function OTBuzz(entry){
   if(!OT.used.includes(entry.id)) OT.used.push(entry.id);
