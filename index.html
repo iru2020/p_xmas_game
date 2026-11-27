@@ -1637,10 +1637,18 @@ const usedAny = id => S.teams.some(x => x.used.includes(id));
 const teamLeft = t => { const tc = teamCats(t); return BANK.filter(q => q.type !== "buzz" && !tc.includes(q.cat) && !usedAny(q.id)); };
 const avail = t => teamLeft(t).filter(q => !S.runCats.includes(q.cat) && !S.runUsed.includes(q.id));
 const availCat = (t,ci) => avail(t).filter(q => q.cat === ci);
+// 這一 run 從第 from 隊到最後一隊，能不能每隊各分到一個不同的分類（同一 run 一個分類只能一隊選）。ex：假設已被選走的分類
+// 做法是二分圖匹配：分類最多 6 個、隊伍最多 6 隊，直接用遞迴找增廣路徑
+function runFits(from, ex = []){ const taken = new Set([...S.runCats, ...ex]), teams = S.teams.slice(from), owner = {};
+  const opts = teams.map(t => CATS.map((c,k) => k).filter(k => !taken.has(k) && availCat(t,k).length));
+  const tryT = (i, seen) => opts[i].some(k => { if(seen.has(k)) return false; seen.add(k); if(owner[k] == null || tryT(owner[k], seen)){ owner[k] = i; return true; } return false; });
+  return teams.every((_,i) => tryT(i, new Set())); }
 // 輪到的隊伍若已沒題可抽就往後找；本 run 剩下的隊伍都沒題可抽就開新 run；所有隊伍都沒有題目了就回傳 false（進入最終結算）
+// 第 2 run 起，新的一 run 開始前若剩下的題目不夠每一隊各答一題，也提早結算，讓每隊答題數一樣。第 1 run 不檢查，題庫還很少時也能先玩
 function settleTurn(){
   if(!S.teams.some(t => teamLeft(t).length)){ save(); return false; }
   for(let pass=0; pass<2; pass++){
+    if(S.run > 1 && S.turn === 0 && !S.runCats.length && !runFits(0)){ save(); return false; }
     for(let i=S.turn; i<S.teams.length; i++) if(avail(S.teams[i]).length){ S.turn = i; save(); return true; }
     S.run++; S.turn = 0; S.runUsed = []; S.runCats = [];
   }
@@ -1675,9 +1683,11 @@ function Home(){
   if(S.phase === "done" && !S.log.length){ S.phase = "play"; save(); }   // 一題都還沒答就被判定打完：是題庫空的時候誤判的，退回比賽中
   if(S.phase === "play" && BANK.some(q => q.type !== "buzz") && !settleTurn()){ S.phase = "done"; save(); }   // 題庫是空的（出題表單還沒有題目）不算打完，不進結算或加賽
   const team = curTeam();
-  const cats = CATS.map((c,k) => { const total = BANK.filter(q => q.cat === k && q.type !== "buzz").length, left = S.phase === "play" ? availCat(team,k).length : 0;
+  // 這一 run 後面的隊伍都還分得到分類時，不讓這一隊選走會害後面某隊沒題目的分類
+  const guard = S.phase === "play" && runFits(S.turn), keep = k => guard && !runFits(S.turn+1, [k]);
+  const cats = CATS.map((c,k) => { const total = BANK.filter(q => q.cat === k && q.type !== "buzz").length, left = S.phase === "play" ? availCat(team,k).length : 0, rsv = left > 0 && keep(k);
     return new Pad({shape:"hex",color:c.color,label:c.name,icon:c.icon,iconFn:c.logo ? pinkoiLogo : null,glowColor:c.glowColor,keepColor:!!c.logo,
-      sub: !total ? "SOON" : teamCats(team).includes(k) ? "本隊已選過" : S.runCats.includes(k) ? "本 run 已選" : (left ? `剩 ${left} 題` : "已選完"), dim:!left, onDim:true, cid:k}); });
+      sub: !total ? "SOON" : teamCats(team).includes(k) ? "本隊已選過" : S.runCats.includes(k) ? "本 run 已選" : (rsv ? "留給後面的隊伍" : left ? `剩 ${left} 題` : "已選完"), dim:!left || rsv, onDim:true, cid:k}); });
   const settle = miniPad("結算","#8b7bff"), teamsP = miniPad("隊伍","#4aa3df"), minis = [settle, teamsP];
   const s = {calm:true, home:true, pads:[...cats, ...minis],
     layout(){ const m = homeMetrics(), hb = homeBottom(), ah = hb.B - m.T;
@@ -1685,7 +1695,7 @@ function Home(){
       const [cols,rows] = [[2,3],[3,2],[6,1]].map(o => [o,fit(...o)]).sort((x,y) => y[1]-x[1])[0][0], r = fit(cols,rows), k = (rows-1)*2.1+2.35, y0 = m.T + (ah-k*r)/2 + r;
       cats.forEach((p,i) => { const c = i%cols, rw = Math.floor(i/cols); p.r = r; p.x = W/2 + (c-(cols-1)/2)*r*1.95; p.y = y0 + rw*r*2.1; });
       const mr = 20*u+8; minis.forEach((p,i) => { p.r = mr; p.x = 16 + mr*1.2 + i*(mr*2.4+10); p.y = H - insB - 12 - mr; }); },
-    enter(){ if(S.phase === "done") setTimeout(() => go(endGame), 600); },
+    enter(){ if(S.phase === "done") setTimeout(() => go(GameOver), 600); },
     draw(){ const m = homeMetrics(); eyebrow("PINKOI CHRISTMAS", m.ey); title("P社跨界大會考", m.ty, m.sz);
       g.font = `900 ${m.sz}px ${CJK}`; const w = g.measureText("P社跨界大會考").width; hat(W/2-w/2-m.sz*.28, m.ty-m.sz*.78, m.sz*.62, 1, -.2); hat(W/2+w/2+m.sz*.28, m.ty-m.sz*.78, m.sz*.62, -1, -.2);
       if(m.subSz) txt("聖誕瘋狂爭霸",W/2,m.sy,{size:m.subSz,w:700,c:"#ff7a88",ls:m.sz*.2,glow:12});
@@ -1854,7 +1864,7 @@ function TurnResult(o){
         g.fillStyle = gr; g.shadowColor = me ? C.gold : "transparent"; g.shadowBlur = me ? 14 : 0; g.fillRect(barX, y-rowH*.15, barW*sc/max, rowH*.3); g.restore();
         txt(String(Math.round(sc)), x1-4, y, {size:Math.max(13,rowH*.36), f:DISP, w:900, c:me ? C.gold : C.fg, align:"right"});
         if(me && score && age > .4 && age < 2.6) txt(`+${score}`, barX + barW*sc/max + 8, y - rowH*.36, {size:Math.max(13,rowH*.32), f:DISP, w:900, c:C.gold, align:"left", a:clamp(2.6-age,0,1), glow:10}); }); },
-    onPad(){ if(applied) return; applied = true; t.score += score; S.log.push({run:S.run, team:t.id, q:CUR.q.id, score}); S.cur = null; const more = nextTurn(); if(!more) S.phase = "done"; save(); SFX.pop(); go(more ? Home : endGame); }};
+    onPad(){ if(applied) return; applied = true; t.score += score; S.log.push({run:S.run, team:t.id, q:CUR.q.id, score}); S.cur = null; const more = nextTurn(); if(!more) S.phase = "done"; save(); SFX.pop(); go(more ? Home : GameOver); }};
 }
 
 // ===== 加賽：最高分有兩隊以上同分時進入，爭第一名。流程和一般題目一樣，只是整段換成 BOSS 戰風格（暗紅背景、戰鬥音樂）=====
@@ -1865,6 +1875,19 @@ const BUZZ0 = [{q:"聖誕老人的馴鹿裡，紅鼻子的那一隻叫什麼名�
   {q:"每年送一棵聖誕樹給倫敦特拉法加廣場的是哪一個國家？", answer:"挪威"}, {q:"聖誕襪傳統上掛在家裡的哪裡？", answer:"壁爐"}];
 const topTie = () => { const m = Math.max(...S.teams.map(t => t.score)); return S.teams.map((t,i) => i).filter(i => S.teams[i].score === m); };
 const endGame = () => topTie().length > 1 ? Overtime() : Final(true);
+// 比賽打完先顯示「比賽結束！」，主持人按「公布結果」才進最終結算或加賽，不會一按完成就直接揭曉冠軍
+function GameOver(){
+  const btn = new Pad({pill:[1.5,.56],color:C.coral,custom:(x,y,r) => txt("公布結果",x,y,{size:Math.max(15,r*.32),w:900,c:"#fff",stroke:"rgba(0,0,0,.3)",sw:3})});
+  let t0 = 0, gone = false;
+  return {calm:true, pads:[btn],
+    layout(){ btn.r = Math.min(W*.14, H*.1, 70*u*1.1); btn.x = W/2; btn.y = Math.min(H*.74, H - insB - btn.r*1.35 - 12); },
+    enter(){ t0 = T; SFX.boom(); },
+    draw(){ const age = T - t0, k = easeOut(clamp(age/.5,0,1)), sz = Math.min(W*.15, 120*u+10);
+      txt("GAME OVER", W/2, H*.26, {size:Math.max(14,18*u+4), f:DISP, w:900, c:C.cyan, ls:8, a:k});
+      txt("比賽結束！", W/2, H*.42, {size:sz, w:900, c:C.gold, sc:1 + (1-k)*.8, glow:24, stroke:"rgba(0,0,0,.5)", sw:sz*.08});
+      txt("謝謝每一隊的熱情參與，大家辛苦了！", W/2, H*.42 + sz*.75, {size:Math.max(15,18*u+3), w:700, c:C.fg, maxW:W-32, a:clamp((age-.5)/.4,0,1)}); },
+    onPad(){ if(gone) return; gone = true; SFX.pop(); go(endGame); }};
+}
 const otVs = () => OT ? (otVs.v = OT.ids.map(i => S.teams[i].name).join("  VS  ")) : (otVs.v || "");   // 加賽結束後畫面還在淡出時 OT 已經清空，沿用上一次的隊名
 const otPool = k => BANK.filter(q => q.cat === k && OT_TYPES.includes(q.type) && !OT.used.includes(q.id) && !S.teams.some(t => t.used.includes(q.id)));   // 加賽抽題：這個分類還沒有任何一隊抽過、加賽也還沒出過的題目
 function Overtime(auto = true){ OT = {auto, ids:topTie(), used:[]}; return OTIntro(); }   // auto：比賽打完自動結算；false 是主持人提早按「結算」，比完後仍可「繼續比賽」
