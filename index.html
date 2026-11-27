@@ -1629,9 +1629,10 @@ async function startSync(){
 }
 let S = load() || fresh(), CUR = null; S.runCats = S.runCats || [];   // 舊版存檔沒有 runCats
 const curTeam = () => S.teams[S.turn];
-// 可抽的題目：① 這一 run 已有隊伍選過的分類整類鎖住 ② 這一隊在任何 run 選過的分類也鎖住（所以每隊每個分類最多選一次）③ 已選過的題目不再出現
+// 可抽的題目：① 這一 run 已有隊伍選過的分類整類鎖住 ② 這一隊在任何 run 選過的分類也鎖住（所以每隊每個分類最多選一次）③ 任何一隊選過的題目（答對答錯都算）全部從題庫拿掉，其他隊之後也抽不到
 const teamCats = t => t.used.map(id => (BANK.find(q => q.id === id) || {}).cat);
-const teamLeft = t => { const tc = teamCats(t); return BANK.filter(q => q.type !== "buzz" && !tc.includes(q.cat) && !t.used.includes(q.id)); };
+const usedAny = id => S.teams.some(x => x.used.includes(id));
+const teamLeft = t => { const tc = teamCats(t); return BANK.filter(q => q.type !== "buzz" && !tc.includes(q.cat) && !usedAny(q.id)); };
 const avail = t => teamLeft(t).filter(q => !S.runCats.includes(q.cat) && !S.runUsed.includes(q.id));
 const availCat = (t,ci) => avail(t).filter(q => q.cat === ci);
 // 輪到的隊伍若已沒題可抽就往後找；本 run 剩下的隊伍都沒題可抽就開新 run；所有隊伍都沒有題目了就回傳 false（進入最終結算）
