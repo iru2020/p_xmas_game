@@ -687,7 +687,9 @@ const muteBtn = new Pad({r:20,color:"#4aa3df",label:"",custom:(x,y,r) => glyph("
 
 // ===== 場景管理與換頁（深色寬帶橫掃，中途換場景）=====
 let scene = null, trans = null, downPad = null, ptr = {x:0,y:0};
-function go(make){ if(trans) return; trans = {t:0, make, swapped:false}; SFX.swoosh(); }
+// 換頁動畫進行中再呼叫 go：新畫面已經換上（動畫只剩收尾）時排隊，動畫結束後接著換。原本直接忽略，結果頁按「完成」若剛好在收尾期間，按鈕已鎖住又沒換頁，之後怎麼按都沒反應
+// 還沒換上新畫面時的呼叫來自舊畫面，照舊忽略
+function go(make){ if(trans){ if(trans.swapped) trans.next = make; return; } trans = {t:0, make, swapped:false}; SFX.swoosh(); }
 function setScene(s){ BOSS.on = !!OT; if(OT && !BOSS.timer) bossMusic(true); else if(!OT && BOSS.timer) bossMusic(false); scene && scene.exit && scene.exit(); TTS && TTS.cancel(); scene = s; document.body.classList.toggle("onhome", !!s.home); PT.length = 0; s.layout && s.layout(); s.enter && s.enter(); themeWant(!s.noBgm); }
 function drawTrans(){
   const p = trans.t, k = .16*H; let x0, x1;
@@ -736,7 +738,7 @@ addEventListener("beforeunload", e => { if(scene && scene.guard && !modal?.leavi
 const allPads = () => modal ? modal.pads : [muteBtn, gearBtn, ...gamePads(), ...(scene.pads||[])];
 function tick(now){
   const dt = Math.min(.05, (now - (frame.last||now))/1000); frame.last = now; if(!paused) T += dt;
-  if(trans){ trans.t += dt/.75; if(trans.t >= .5 && !trans.swapped){ trans.swapped = true; setScene(trans.make()); } if(trans.t >= 1) trans = null; }
+  if(trans){ trans.t += dt/.75; if(trans.t >= .5 && !trans.swapped){ trans.swapped = true; setScene(trans.make()); } if(trans.t >= 1){ const nx = trans.next; trans = null; if(nx) go(nx); } }
   if(!paused) scene.update && scene.update(dt);
   if(scene){
     const p2 = scene.phase2 ? scene.phase2() : null; pulse = p2 == null ? (Math.sin(T*Math.PI*2/3)*.5+.5)*.5 : Math.pow(1-p2,2.2);   // 節奏頁每 2 拍一次（原本每拍一次），其餘頁面 3 秒一次
