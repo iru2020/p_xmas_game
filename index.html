@@ -819,11 +819,157 @@ const hdrBottom = sz => hdrTy(sz)+sz*.5;
 function header(eb,t,sz){ const ey = eyY(), ty = hdrTy(sz); eyebrow(eb,ey); title(t,ty,sz); return ty+sz*.5; }   // 回傳標題底部 y
 const blink = (s,y) => txt(s,W/2,y,{size:13*u+2,f:DISP,c:C.fg,ls:5,a:.45+.4*Math.sin(T*4)});
 
+// ===== 開場字幕的題型外觀：時間軸共用 Intro 的（每句間隔 0.5 秒、大標題停 1.35 秒，整段約 3 秒，點一下略過），只換背景、短句、大標題的畫法 =====
+// 沒有設定的題型和加賽，用 Intro 內建的街機砸字風格。欄位：pos 三句的位置、bg 背景、line 畫一句、lineFx 一句出現時的音效與特效、big 畫大標題、bigFx 大標題出現時的音效與特效、flash 閃光顏色
+const iHash = n => { const x = Math.sin(n*127.1 + 311.7)*43758.5453; return x - Math.floor(x); };
+const iSize = s => { g.save(); g.font = `900 100px ${CJK}`; const w100 = g.measureText(s).width; g.restore(); return Math.min(W*.9/(w100/100), H*.32, 210); };
+const iLineSize = () => Math.min(W*.075, 62*u+10);
+const iTextW = (s,size) => { g.save(); g.font = `900 ${size}px ${CJK}`; const w = Math.min(g.measureText(s).width, W*.84); g.restore(); return w; };
+// 大標題的橫條。o.grad 由上到下的顏色（o.horiz 時改成由左到右）、o.stops 各顏色的位置、o.strip 下方細條、o.edge 外框、o.from 從右邊（1）或左邊（-1）滑入、o.deco 在橫條座標系裡加畫裝飾
+function iBanner(a,size,o){ const rot = o.rot ?? -.03, slide = easeOut(clamp(a/.14,0,1)), bh = size*1.5, bw = Math.hypot(W,H)*1.3;
+  g.save(); g.translate(W/2 + (o.from ?? 1)*W*1.2*(1-slide), H*.5); g.rotate(rot);
+  if(o.strip){ g.fillStyle = o.strip; g.fillRect(-bw/2, bh/2 + size*.04, bw, size*.06); }
+  const gr = o.horiz ? g.createLinearGradient(-W/2,0,W/2,0) : g.createLinearGradient(0,-bh/2,0,bh/2); o.grad.forEach((c,i) => gr.addColorStop(o.stops ? o.stops[i] : i/(o.grad.length-1), c));
+  g.fillStyle = gr; g.fillRect(-bw/2,-bh/2,bw,bh); g.lineWidth = Math.max(3,size*.035); g.strokeStyle = o.edge || "#05101f"; g.strokeRect(-bw/2,-bh/2,bw,bh);
+  if(o.deco) o.deco(size,bh,bw);
+  g.restore(); return rot; }
+// 大標題文字：外層白描邊、內層深色描邊加硬陰影。o.sx、o.sy 以畫面中心縮放（翻牌、蓋章用）
+function iTitle(s,size,rot,o){ g.save(); if(o.sx != null || o.sy != null){ g.translate(W/2,H*.5); g.scale(o.sx ?? 1, o.sy ?? 1); g.translate(-W/2,-H*.5); }
+  const y = H*.5 + (o.dy || 0), base = {size,w:900,rot,sc:o.sc || 1,f:CJK,a:o.a ?? 1};
+  txt(s,W/2,y,{...base,c:"#fff",stroke:o.outer || "#ffffff",sw:size*.28,glow:o.glow || 0,gc:o.gc});
+  txt(s,W/2,y,{...base,c:o.fill || "#ffffff",stroke:"#05101f",sw:size*.16,shadow:o.shadow,so:size*.07});
+  g.restore(); }
+const INTRO_SKIN = {
+  // 猜歌：中央旋轉的黑膠唱片、底部跳動的音量條、短句像卡拉 OK 字幕由左往右變色、大標題壓在青藍色橫條上，砸下時往外擴散三圈聲波
+  song:{
+    pos:[{x:.08,y:.2,al:"left"},{x:.92,y:.36,al:"right"},{x:.08,y:.62,al:"left"}], flash:"#5fd0ff",
+    bg(age){ const R = Math.min(W,H)*.42, k = easeOut(clamp(age/.35,0,1));
+      g.fillStyle = "rgba(4,10,22,.6)"; g.fillRect(0,0,W,H);
+      g.save(); g.translate(W/2,H/2); g.scale(k,k); g.rotate(age*2.4); g.globalAlpha = .6;
+      g.fillStyle = "#0b0f17"; g.beginPath(); g.arc(0,0,R,0,7); g.fill();
+      g.strokeStyle = "rgba(255,255,255,.08)"; g.lineWidth = 1.5; for(let r=R*.4; r<R*.97; r+=R*.045){ g.beginPath(); g.arc(0,0,r,0,7); g.stroke(); }   // 唱片紋路
+      g.fillStyle = "rgba(255,255,255,.09)"; g.beginPath(); g.moveTo(0,0); g.arc(0,0,R,-.5,.2); g.fill();   // 反光，跟著轉才看得出在旋轉
+      g.fillStyle = "#5fd0ff"; g.beginPath(); g.arc(0,0,R*.3,0,7); g.fill(); g.fillStyle = "#ff4fa3"; g.beginPath(); g.moveTo(0,0); g.arc(0,0,R*.3,-.6,1.2); g.fill();   // 中間的標籤
+      g.fillStyle = "#0b0f17"; g.beginPath(); g.arc(0,0,R*.035,0,7); g.fill(); g.restore();
+      const n = 28, bw = W/n; g.save(); g.globalAlpha = .5;   // 底部音量條
+      for(let i=0;i<n;i++){ const v = .25 + .75*Math.abs(Math.sin(age*7.3 + i*.83)*Math.sin(age*4.1 + i*1.37)), h = H*.16*v*k, gr = g.createLinearGradient(0,H-h,0,H); gr.addColorStop(0,"#ff4fa3"); gr.addColorStop(1,"#5fd0ff"); g.fillStyle = gr; g.fillRect(i*bw+bw*.15, H-h, bw*.7, h); }
+      g.restore(); },
+    lineFx(it){ SFX.lineHit(it.idx); shake = 4; burst(it.x*W + (it.al === "right" ? -W*.08 : W*.08), it.y*H, 14, ["#5fd0ff","#fff","#ff4fa3"], 5, .6, .02); },
+    line(it,age,dim){ const size = iLineSize(), y = it.y*H + (1-easeOut(clamp(age/.15,0,1)))*size*.5, a = Math.min(1,age/.1)*dim, sweep = easeOut(clamp((age-.05)/.35,0,1)), w = iTextW(it.s,size), x0 = it.al === "right" ? it.x*W - w : it.x*W;
+      const o = {size,maxW:W*.84,min:16,w:900,align:it.al,a,stroke:"#05101f",sw:size*.16,f:CJK}, hot = it.idx % 2 ? "#ff7ab8" : "#5fe0ff";
+      txt(it.s,it.x*W,y,{...o,c:"#ffffff"});
+      g.save(); g.beginPath(); g.rect(x0-size*.3, y-size, (w+size*.6)*sweep, size*2); g.clip(); txt(it.s,it.x*W,y,{...o,c:hot,glow:10,gc:hot}); g.restore();   // 卡拉 OK：變色的範圍由左往右擴大
+      txt("♪", it.al === "right" ? x0 - size*.55 : x0 + w + size*.55, y, {size:size*.8,w:900,c:hot,a}); },
+    bigFx(){ SFX.titleHit(); shake = 16;
+      [["#5fd0ff",6,0],["#ff4fa3",5,140],["#ffffff",3,280]].forEach(([c,w,d]) => setTimeout(() => ring(W/2,H*.5,c,40,700,.8,w), d));   // 三圈聲波
+      for(let q=0;q<6;q++) floatT(W*(.12+Math.random()*.76), H*(q%2 ? .12+Math.random()*.12 : .76+Math.random()*.1), ["♪","♫","♬"][q%3], ["#5fd0ff","#ff4fa3",C.gold][q%3], 40*u+12, DISP); },   // 音符只出現在大標題橫條的上方和下方，不蓋住標題
+    big(s,a){ const size = iSize(s);
+      const rot = iBanner(a,size,{grad:["#7fe6ff","#2a9fd8","#0b4a8a"], strip:"#ff4fa3", deco:(size,bh) => { g.fillStyle = "rgba(255,255,255,.18)"; for(let i=-40;i<40;i++){ const h = bh*.22*(.3+.7*Math.abs(Math.sin(i*1.7 + a*9))); g.fillRect(i*size*.22, bh/2 - h - size*.08, size*.12, h); } }});   // 橫條底部的小音量條
+      iTitle(s,size,rot,{sc:1 + .6*(1-easeOut(clamp(a/.2,0,1))), dy:-Math.sin(clamp(a/.3,0,1)*Math.PI)*size*.08, shadow:"#ff4fa3", glow:18, gc:"#5fd0ff"}); } },   // 從 1.6 倍縮回原大小，同時往上彈一下
+
+  // 選擇題：背景飄落的禮物盒、每句旁邊有一個禮物盒，字從盒子裡彈出來、大標題壓在紅色橫條上，中間綁一條金色緞帶，左邊有蝴蝶結
+  quiz:{
+    pos:[{x:.08,y:.2,al:"left"},{x:.92,y:.38,al:"right"},{x:.08,y:.62,al:"left"}], flash:C.gold,
+    bg(age){ g.fillStyle = "rgba(4,10,22,.55)"; g.fillRect(0,0,W,H);
+      g.save(); g.globalAlpha = .35; for(let i=0;i<16;i++){ const s = (22+iHash(i)*26)*u+10, x = iHash(i+3)*W, y = ((age*.18 + iHash(i+9)*1.3) % 1.3 - .15)*H; g.save(); g.translate(x,y); g.rotate(Math.sin(age*1.5+i)*.25); giftBox(0,s/2,s,BOX_COLORS[i%4],"#f4d27a"); g.restore(); } g.restore(); },
+    lineFx(it){ SFX.lineHit(it.idx); SFX.boxOpen(); const size = iLineSize(); burst(it.x*W + (it.al === "right" ? -1 : 1)*size*.5, it.y*H, 22, [C.gold,C.coral,"#fff",C.cyan], 6, .7, .1); },
+    line(it,age,dim){ const size = iLineSize(), bs = size*.95, a = Math.min(1,age/.08)*dim, k = clamp((age-.06)/.3,0,1), sc = Math.max(.01, k < .6 ? easeOut(k/.6)*1.15 : 1.15 - .15*((k-.6)/.4)), dir = it.al === "right" ? -1 : 1;
+      const bx = it.x*W + dir*bs*.5, tx = it.x*W + dir*bs*1.25, y = it.y*H;
+      g.save(); g.globalAlpha = a; giftBox(bx, y + bs*.5, bs, BOX_COLORS[it.idx % 4], "#f4d27a"); g.restore();
+      g.save(); g.translate(tx,y); g.scale(sc,sc); g.translate(-tx,-y);   // 字從盒子那一側放大彈出
+      txt(it.s,tx,y,{size,maxW:W*.84 - bs*1.25,min:16,w:900,align:it.al,a,c:[C.gold,"#ffffff","#ffc2d9"][it.idx % 3],stroke:"#05101f",sw:size*.16,shadow:"#d6283f",so:size*.06,f:CJK}); g.restore(); },
+    bigFx(){ SFX.titleHit(); SFX.deliver(); shake = 20; ring(W/2,H*.5,C.gold,30,800,.8,8);
+      for(let q=0;q<4;q++) setTimeout(() => burst(W*(.12+q*.25), H*.12, 40, [C.coral,C.gold,C.cyan,"#fff",C.green], 9, 1.6, .2), q*110); },   // 彩帶從上方灑下來
+    big(s,a){ const size = iSize(s);
+      const rot = iBanner(a,size,{grad:["#ff6b7d","#d6283f","#8e1428"], strip:C.gold, from:-1, deco:(size,bh) => {
+        g.fillStyle = C.gold; g.fillRect(-Math.hypot(W,H), -size*.08, Math.hypot(W,H)*2, size*.16);   // 緞帶
+        const bx = -W/2 + size*.8, by = -bh/2; g.save(); g.translate(bx,by); g.fillStyle = C.gold; g.strokeStyle = "#05101f"; g.lineWidth = Math.max(2,size*.025);   // 蝴蝶結
+        [-1,1].forEach(d => { g.beginPath(); g.ellipse(d*size*.32,0,size*.32,size*.18,d*.35,0,7); g.fill(); g.stroke(); }); g.beginPath(); g.arc(0,0,size*.12,0,7); g.fill(); g.stroke(); g.restore(); }});
+      iTitle(s,size,rot,{sc:1 + 1.2*(1-easeOut(clamp(a/.18,0,1))), fill:"#fff3c4", shadow:"#8e1428"}); } },
+
+  // 九宮格：背景 3×3 格子依序翻開、每句是一塊翻牌的綠色牌子、大標題壓在綠色橫條上，兩端有九宮格圖示，字由上下壓扁翻開
+  grid:{
+    pos:[{x:.08,y:.2,al:"left"},{x:.92,y:.38,al:"right"},{x:.08,y:.62,al:"left"}], flash:"#3ddc97",
+    bg(age){ g.fillStyle = "rgba(4,10,22,.6)"; g.fillRect(0,0,W,H);
+      const cs = Math.min(W,H)*.24, gap = cs*.12, hot = Math.floor(age/.3) % 9;
+      for(let i=0;i<9;i++){ const k = easeOut(clamp((age - i*.07)/.25,0,1)), x = W/2 + (i%3-1)*(cs+gap), y = H/2 + (Math.floor(i/3)-1)*(cs+gap);
+        g.save(); g.translate(x,y); g.scale(Math.max(.001,k),1); g.globalAlpha = .45; g.fillStyle = i%2 ? "#15553f" : "#1d6b52"; g.beginPath(); g.roundRect(-cs/2,-cs/2,cs,cs,cs*.12); g.fill();
+        g.strokeStyle = i === hot ? "#7dffc8" : "rgba(61,220,151,.5)"; g.lineWidth = i === hot ? 4 : 2; g.stroke(); g.restore();
+        txt("?",x,y,{size:cs*.5,f:DISP,w:900,c:"#3ddc97",a:.18*k}); } },
+    lineFx(it){ SFX.lineHit(it.idx); burst(it.x*W + (it.al === "right" ? -W*.1 : W*.1), it.y*H, 16, ["#3ddc97","#fff",C.gold], 5, .6, .05); },
+    line(it,age,dim){ const size = iLineSize(), w = iTextW(it.s,size), pad = size*.35, x0 = it.al === "right" ? it.x*W - w : it.x*W, y = it.y*H, k = easeOut(clamp(age/.22,0,1)), a = Math.min(1,age/.08)*dim;
+      g.save(); g.translate(0,y); g.scale(1,Math.max(.001,k)); g.translate(0,-y); g.globalAlpha = a;   // 牌子由上下壓扁翻開
+      g.fillStyle = "rgba(14,60,44,.88)"; g.strokeStyle = "#3ddc97"; g.lineWidth = 3; g.beginPath(); g.roundRect(x0-pad, y-size*.72, w+pad*2, size*1.44, size*.2); g.fill(); g.stroke(); g.globalAlpha = 1;
+      txt(it.s,it.x*W,y,{size,maxW:W*.84,min:16,w:900,align:it.al,a,c:"#eafff5",stroke:"#05101f",sw:size*.12,f:CJK}); g.restore(); },
+    bigFx(){ SFX.titleHit(); shake = 18; ring(W/2,H*.5,"#3ddc97",30,800,.8,8); ring(W/2,H*.5,"#fff",10,500,.6,4); burst(W/2,H*.5,80,["#3ddc97",C.gold,"#fff"],12,1.3,.1); },
+    big(s,a){ const size = iSize(s);
+      const rot = iBanner(a,size,{grad:["#6ff0b8","#1fb77a","#0b6b45"], strip:C.gold});
+      const k = clamp(a/.2,0,1); iTitle(s,size,rot,{sy:Math.max(.001, k < .7 ? easeOut(k/.7)*1.12 : 1.12 - .12*((k-.7)/.3)), shadow:"#0b6b45", glow:16, gc:"#3ddc97"}); } },
+
+  // 排序：背景由左到右越來越高的階梯長條、每句前面有 1、2、3 號碼牌並從畫面外滑進來、大標題壓在紫色橫條上，右下角有小階梯
+  sort:{
+    pos:[{x:.08,y:.2,al:"left"},{x:.92,y:.38,al:"right"},{x:.08,y:.62,al:"left"}], flash:"#8b7bff",
+    bg(age){ g.fillStyle = "rgba(4,10,22,.6)"; g.fillRect(0,0,W,H);
+      const n = 7, bw = W/n; for(let i=0;i<n;i++){ const h = H*(.1 + i*.075)*easeOut(clamp((age - i*.06)/.35,0,1)), x = i*bw + bw*.12;
+        const gr = g.createLinearGradient(0,H-h,0,H); gr.addColorStop(0,"rgba(139,123,255,.55)"); gr.addColorStop(1,"rgba(139,123,255,.08)"); g.fillStyle = gr; g.fillRect(x, H-h, bw*.76, h);
+        if(h > 20) txt(String(i+1), x + bw*.38, H-h-Math.max(14,bw*.2), {size:Math.max(14,bw*.3), f:DISP, w:900, c:"#b9a6ff", a:.35}); } },
+    lineFx(it){ SFX.lineHit(it.idx); shake = 5; },
+    line(it,age,dim){ const size = iLineSize(), dir = it.al === "right" ? -1 : 1, off = (1-easeOut(clamp(age/.22,0,1)))*W*.6*-dir, a = Math.min(1,age/.08)*dim, br = size*.55, y = it.y*H;
+      const bx = it.x*W + off + dir*br, tx = it.x*W + off + dir*br*2.4;   // 從自己那一側的畫面外滑進來
+      g.save(); g.globalAlpha = a; g.fillStyle = ["#b9a6ff","#8b7bff","#6d5cff"][it.idx % 3]; g.strokeStyle = "#05101f"; g.lineWidth = 3; g.beginPath(); g.arc(bx,y,br,0,7); g.fill(); g.stroke(); g.restore();
+      txt(String(it.idx+1),bx,y,{size:br*1.2,f:DISP,w:900,c:"#fff",a,stroke:"#05101f",sw:4});
+      txt(it.s,tx,y,{size,maxW:W*.84 - br*2.4,min:16,w:900,align:it.al,a,c:"#ffffff",stroke:"#05101f",sw:size*.16,shadow:"#6d5cff",so:size*.06,f:CJK}); },
+    bigFx(){ SFX.titleHit(); shake = 20; ring(W/2,H*.5,"#8b7bff",30,800,.8,8); burst(W/2,H*.5,80,["#b9a6ff","#5fd0ff","#fff"],12,1.3,.1); },
+    big(s,a){ const size = iSize(s);
+      const rot = iBanner(a,size,{grad:["#c7b8ff","#7b5cff","#3f2a9e"], strip:"#5fd0ff", from:-1, deco:(size,bh) => {
+        g.fillStyle = "rgba(255,255,255,.12)"; for(let i=0;i<5;i++){ const h = bh*(.12 + i*.09); g.fillRect(W/2 - size*1.5 + i*size*.26, bh/2 - h, size*.2, h); } }});   // 右下角的小階梯
+      iTitle(s,size,rot,{sc:1 + .9*(1-easeOut(clamp(a/.2,0,1))), shadow:"#5fd0ff"}); } },
+
+  // 真假題：畫面左半綠色加大 ○、右半紅色加大 ✕、短句像蓋印章一樣蓋下來、大標題橫條左綠右紅，整條像印章重重蓋下
+  tf:{
+    pos:[{x:.06,y:.22,al:"left"},{x:.94,y:.4,al:"right"},{x:.06,y:.62,al:"left"}], flash:"#ffffff",
+    bg(age){ g.fillStyle = "rgba(4,10,22,.55)"; g.fillRect(0,0,W,H);
+      const k = easeOut(clamp(age/.3,0,1)), R = Math.min(W*.2, H*.3), p = 1 + .04*Math.sin(age*6);
+      g.fillStyle = "rgba(53,201,138,.16)"; g.fillRect(0,0,W/2*k,H); g.fillStyle = "rgba(241,108,93,.16)"; g.fillRect(W - W/2*k,0,W/2*k,H);
+      g.save(); g.globalAlpha = .28*k; g.lineWidth = R*.22; g.strokeStyle = "#35c98a"; g.beginPath(); g.arc(W*.25,H*.5,R*p,0,7); g.stroke();
+      g.strokeStyle = "#f16c5d"; g.lineCap = "round"; g.beginPath(); g.moveTo(W*.75-R*p,H*.5-R*p); g.lineTo(W*.75+R*p,H*.5+R*p); g.moveTo(W*.75+R*p,H*.5-R*p); g.lineTo(W*.75-R*p,H*.5+R*p); g.stroke(); g.restore();
+      g.fillStyle = "rgba(255,255,255,.25)"; g.fillRect(W/2-1,0,2,H); },
+    lineFx(it){ SFX.lineHit(it.idx); shake = 9; burst(it.x*W + (it.al === "right" ? -W*.12 : W*.12), it.y*H, 18, it.al === "right" ? ["#f16c5d","#fff"] : ["#35c98a","#fff"], 6, .5, .05); },
+    line(it,age,dim){ const size = iLineSize(), k = clamp(age/.12,0,1), sc = 1.8 - .8*easeOut(k), a = Math.min(1,age/.05)*dim, right = it.al === "right", x = it.x*W, y = it.y*H;
+      const mark = right ? "✕" : "○", mc = right ? "#f16c5d" : "#35c98a", w = iTextW(it.s,size), mx = right ? x - w - size*.7 : x + w + size*.7;
+      g.save(); g.translate(x,y); g.scale(sc,sc); g.rotate(right ? .04 : -.04); g.translate(-x,-y);   // 蓋章：從 1.8 倍快速壓到原大小
+      txt(it.s,x,y,{size,maxW:W*.84,min:16,w:900,align:it.al,a,c:right ? "#ffd2cc" : "#c9ffe4",stroke:"#05101f",sw:size*.16,shadow:mc,so:size*.06,f:CJK});
+      txt(mark,mx,y,{size:size*1.05,w:900,c:mc,a,stroke:"#05101f",sw:size*.1}); g.restore(); },
+    bigFx(){ SFX.titleHit(); shake = 28; ring(W/2,H*.5,"#fff",30,900,.7,8); burst(W*.3,H*.5,50,["#35c98a","#fff"],12,1.2,.1); burst(W*.7,H*.5,50,["#f16c5d","#fff"],12,1.2,.1); },
+    big(s,a){ const size = iSize(s), k = clamp(a/.12,0,1);
+      const rot = iBanner(Math.max(a,.14),size,{horiz:true, grad:["#35c98a","#35c98a","#f16c5d","#f16c5d"], stops:[0,.47,.53,1], strip:"#ffffff"});   // 橫條不滑入，跟字一起蓋下來
+      iTitle(s,size,rot,{sx:2.2 - 1.2*easeOut(k), sy:2.2 - 1.2*easeOut(k), shadow:"#05101f"}); } },
+
+  // 節奏：背景左右搖擺的舞台聚光燈、地板跟著拍子閃、短句每 0.5 秒一拍跳出來並發霓虹光、大標題是深色橫條加上霓虹燈管，亮起時閃兩下才亮穩
+  rhythm:{
+    pos:[{x:.08,y:.2,al:"left"},{x:.92,y:.38,al:"right"},{x:.08,y:.62,al:"left"}], flash:"#ff4fa3",
+    bg(age){ g.fillStyle = "rgba(4,4,16,.72)"; g.fillRect(0,0,W,H);
+      const cols = ["#ff4fa3","#5fd0ff","#b06bff","#ff4fa3","#5fd0ff"], L = Math.hypot(W,H)*1.1;
+      g.save(); g.globalCompositeOperation = "lighter"; for(let i=0;i<5;i++){ const ox = W*(.1 + i*.2), an = Math.PI/2 + Math.sin(age*1.8 + i*1.3)*.5, sp = .16;
+        const gr = g.createRadialGradient(ox,0,0,ox,0,L); gr.addColorStop(0,rgba(cols[i],.32)); gr.addColorStop(1,rgba(cols[i],0)); g.fillStyle = gr;
+        g.beginPath(); g.moveTo(ox,-10); g.lineTo(ox + Math.cos(an-sp)*L, Math.sin(an-sp)*L); g.lineTo(ox + Math.cos(an+sp)*L, Math.sin(an+sp)*L); g.closePath(); g.fill(); } g.restore();
+      const p = (age % .5)/.5; g.save(); g.globalAlpha = (1-p)*.35; const fg = g.createRadialGradient(W/2,H,0,W/2,H,W*.6); fg.addColorStop(0,"#ff4fa3"); fg.addColorStop(1,"rgba(255,79,163,0)"); g.fillStyle = fg; g.fillRect(0,H*.6,W,H*.4); g.restore(); },   // 地板每 0.5 秒閃一下
+    lineFx(it){ SFX.lineHit(it.idx); shake = 6; ring(it.x*W + (it.al === "right" ? -W*.15 : W*.15), it.y*H, it.idx % 2 ? "#5fd0ff" : "#ff4fa3", 10, 400, .4, 4); },
+    line(it,age,dim){ const size = iLineSize(), neon = it.idx % 2 ? "#5fd0ff" : "#ff4fa3", sc = 1 + .35*(1-easeOut(clamp(age/.15,0,1))), a = Math.min(1,age/.05)*dim;
+      txt(it.s,it.x*W,it.y*H,{size,maxW:W*.84,min:16,w:900,align:it.al,a,sc,c:"#ffffff",stroke:neon,sw:size*.1,glow:22,gc:neon,f:CJK}); },
+    bigFx(){ SFX.titleHit(); shake = 18; ring(W/2,H*.5,"#ff4fa3",30,800,.8,8); setTimeout(() => ring(W/2,H*.5,"#5fd0ff",30,800,.8,6), 150); },
+    big(s,a){ const size = iSize(s), on = a < .06 ? 1 : a < .1 ? .15 : a < .16 ? 1 : a < .21 ? .3 : 1;   // 霓虹燈管閃兩下才亮穩
+      const rot = iBanner(a,size,{grad:["#2a0f4a","#140a2a","#0a0518"], edge:"#ff4fa3", deco:(size,bh,bw) => {
+        g.save(); g.globalAlpha = on; g.lineWidth = Math.max(3,size*.03); [["#ff4fa3",-1],["#5fd0ff",1]].forEach(([c,d]) => { g.strokeStyle = c; g.shadowColor = c; g.shadowBlur = 18; g.beginPath(); g.moveTo(-bw/2, d*bh*.36); g.lineTo(bw/2, d*bh*.36); g.stroke(); }); g.restore(); }});
+      txt(s,W/2,H*.5,{size,w:900,rot,f:CJK,a:on,c:"#ffffff",stroke:"#ff4fa3",sw:size*.12,glow:34,gc:"#ff4fa3"});
+      txt(s,W/2,H*.5,{size,w:900,rot,f:CJK,a:on,c:"#ffffff",stroke:"#5fd0ff",sw:size*.04}); } },
+};
+INTRO_SKIN.gridName = INTRO_SKIN.gridPick = INTRO_SKIN.grid;   // 九宮格三種玩法共用同一個外觀
 // ===== 場景 4：街機開場（形容詞散落在畫面各處，大標題收尾；點一下略過）=====
-function Intro(lines,bigTitle,next){
-  const POS = [{x:.06,y:.2,rot:-.1,al:"left"},{x:.94,y:.38,rot:.07,al:"right"},{x:.08,y:.58,rot:-.05,al:"left"}], COLS = [C.gold,"#fff","#ffc2d9"], t0 = T;
-  const items = lines.map((l,i) => ({t:.1+i*.35, idx:i, s:l, ...POS[i%3], c:COLS[i%3], fired:false}));
-  const big = {t:.1+lines.length*.35, s:bigTitle, fired:false}, endT = big.t + .85;   // 加速版：每句間隔 0.35 秒，大標題停 0.85 秒，三句時整段約 2 秒
+function Intro(lines,bigTitle,next,type){
+  const sk = INTRO_SKIN[type] || {}, POS = sk.pos || [{x:.06,y:.2,rot:-.1,al:"left"},{x:.94,y:.38,rot:.07,al:"right"},{x:.08,y:.58,rot:-.05,al:"left"}], COLS = [C.gold,"#fff","#ffc2d9"], t0 = T;
+  const items = lines.map((l,i) => ({t:.15+i*.5, idx:i, s:l, ...POS[i%3], c:COLS[i%3], fired:false}));
+  const big = {t:.15+lines.length*.5, s:bigTitle, fired:false}, endT = big.t + 1.35;   // 每句間隔 0.5 秒，大標題停 1.35 秒，三句時整段約 3 秒
   let done = false, flashI = 0;
   const finish = () => { if(done) return; done = true; setScene(next()); fade = 1; };
   const rnd = n => { const x = Math.sin(n*127.1 + 311.7)*43758.5453; return x - Math.floor(x); };
@@ -844,18 +990,19 @@ function Intro(lines,bigTitle,next){
     txt(big.s,W/2+dx,cy,{size,w:900,c:"#ffe14d",rot,sc,stroke:"#05101f",sw:size*.17,shadow:"#ff2d55",so:size*.07,f:CJK});
   }
   return {noBgm:true, onBg:finish, onPad:finish, update(dt){ flashI = Math.max(0, flashI - dt*1.5); if(T-t0 > endT) finish(); },
-    draw(){ g.save(); g.globalAlpha = .1; g.translate(W/2,H/2); g.rotate(T*.1); for(let i=0;i<24;i++){ g.rotate(Math.PI/12); g.fillStyle = i%2 ? "#2b3a8a" : "transparent"; g.beginPath(); g.moveTo(0,0); g.lineTo(Math.max(W,H),-Math.max(W,H)*.13); g.lineTo(Math.max(W,H),Math.max(W,H)*.13); g.fill(); } g.restore();
+    draw(){ if(sk.bg) sk.bg(T-t0); else { g.save(); g.globalAlpha = .1; g.translate(W/2,H/2); g.rotate(T*.1); for(let i=0;i<24;i++){ g.rotate(Math.PI/12); g.fillStyle = i%2 ? "#2b3a8a" : "transparent"; g.beginPath(); g.moveTo(0,0); g.lineTo(Math.max(W,H),-Math.max(W,H)*.13); g.lineTo(Math.max(W,H),Math.max(W,H)*.13); g.fill(); } g.restore();
       g.fillStyle = "rgba(4,10,22,.55)"; g.fillRect(0,0,W,H);
       { const age = T-t0, R = Math.max(W,H); g.save(); g.translate(W/2,H/2); g.strokeStyle = "rgba(255,255,255,.14)"; g.lineWidth = 2;     // 速度線
-        for(let i=0;i<48;i++){ const an = i*2.399, p = ((age*1.4 + i*.137)%1), r0 = R*(.15+p*.6), r1 = r0 + R*(.06+.1*p); g.globalAlpha = p; g.beginPath(); g.moveTo(Math.cos(an)*r0, Math.sin(an)*r0); g.lineTo(Math.cos(an)*r1, Math.sin(an)*r1); g.stroke(); } g.restore(); }
+        for(let i=0;i<48;i++){ const an = i*2.399, p = ((age*1.4 + i*.137)%1), r0 = R*(.15+p*.6), r1 = r0 + R*(.06+.1*p); g.globalAlpha = p; g.beginPath(); g.moveTo(Math.cos(an)*r0, Math.sin(an)*r0); g.lineTo(Math.cos(an)*r1, Math.sin(an)*r1); g.stroke(); } g.restore(); } }
       const bigAge = T-t0-big.t, dim = bigAge >= 0 ? lerp(1,.28,easeOut(clamp(bigAge/.15,0,1))) : 1;     // 大標題砸下時，前面的單句被壓暗
-      for(const it of items){ const age = T-t0-it.t; if(age < 0) continue; if(!it.fired){ it.fired = true; const px = it.x*W, py = it.y*H; SFX.lineHit(it.idx); shake = 10; burst(px + (it.al === "right" ? -W*.15 : it.al === "left" ? W*.15 : 0), py, 26, [it.c,"#fff",C.gold], 8, .7, .05); }
+      for(const it of items){ const age = T-t0-it.t; if(age < 0) continue; if(sk.line){ if(!it.fired){ it.fired = true; sk.lineFx(it); } sk.line(it,age,dim); continue; } if(!it.fired){ it.fired = true; const px = it.x*W, py = it.y*H; SFX.lineHit(it.idx); shake = 10; burst(px + (it.al === "right" ? -W*.15 : it.al === "left" ? W*.15 : 0), py, 26, [it.c,"#fff",C.gold], 8, .7, .05); }
         const k = clamp(age/.28,0,1), sc = 1 + 3.2*(1-easeOut(k)) + Math.max(0,.1*(1-(age-.28)*6)), size = Math.min(W*.085, 70*u+10);
         txt(it.s,it.x*W,it.y*H,{size,maxW:W*.84,min:16,w:900,c:it.c,align:it.al,rot:it.rot,sc,a:Math.min(1,age/.08)*dim,stroke:"#05101f",sw:size*.16,shadow:"#ff2d55",so:size*.07,f:CJK}); }
-      if(bigAge >= 0){ if(!big.fired){ big.fired = true; SFX.titleHit(); shake = 28; flashI = 1; burst(W/2,H*.5,100,[C.gold,C.coral,"#fff",C.cyan],14,1.5,.12); ring(W/2,H*.5,C.gold,30,800,.8,8); ring(W/2,H*.5,"#fff",10,500,.6,4);
+      if(bigAge >= 0 && sk.big){ if(!big.fired){ big.fired = true; flashI = 1; sk.bigFx(); } sk.big(big.s,bigAge); }
+      else if(bigAge >= 0){ if(!big.fired){ big.fired = true; SFX.titleHit(); shake = 28; flashI = 1; burst(W/2,H*.5,100,[C.gold,C.coral,"#fff",C.cyan],14,1.5,.12); ring(W/2,H*.5,C.gold,30,800,.8,8); ring(W/2,H*.5,"#fff",10,500,.6,4);
           for(let q=0;q<3;q++) setTimeout(() => burst(W*(.15+Math.random()*.7), H*.15, 45, [C.coral,C.gold,C.cyan,"#fff",C.green], 9, 1.6, .2), 120 + q*160); }
         drawBig(bigAge); }
-      if(flashI > 0){ g.fillStyle = rgba(C.gold, flashI*.22); g.fillRect(0,0,W,H); } }};
+      if(flashI > 0){ g.fillStyle = rgba(sk.flash || C.gold, flashI*.22); g.fillRect(0,0,W,H); } }};
 }
 // ===== 猜歌占位題：用合成音播放旋律（[MIDI 音高, 拍數]）。猜歌不給選項，由答題者講出歌名、主持人判定。正式題目要換成音檔，每題用 songs:[{q, title, notes}] 指定 =====
 const SONGS = [
@@ -1828,8 +1975,8 @@ function Brief(q, resume, preview){
       if(starting) return; starting = true; SFX.boom(); ring(start.x,start.y,start.color,20,500,.8,6); burst(start.x,start.y,40,[start.color,C.gold,"#fff"],9);
       Promise.race([preloadMedia(q), new Promise(r => setTimeout(r, 3000))]).then(() => { starting = false;   // 最多等 3 秒，還沒下載完的照片載好後會自己出現
         if(OT){ go(() => Intro(lines,big,next)); return; }
-        if(preview){ CUR = {q, ti:S.turn, preview:true, make:next}; themeWant(false); go(() => Intro(lines,big,next)); return; }   // 預覽也完整播開場字幕（點一下可以跳過）
-        startQuestion(q); CUR.make = next; themeWant(false); go(() => Intro(lines,big,next)); }); }};
+        if(preview){ CUR = {q, ti:S.turn, preview:true, make:next}; themeWant(false); go(() => Intro(lines,big,next,typeKey(q))); return; }   // 預覽也完整播開場字幕（點一下可以跳過）
+        startQuestion(q); CUR.make = next; themeWant(false); go(() => Intro(lines,big,next,typeKey(q))); }); }};
 }
 
 // ===== 場景 4：本題結算（原本「本題結算」和「總分更新」兩頁合成一頁）=====
