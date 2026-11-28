@@ -212,6 +212,7 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;backgrou
 <div id="cfg" hidden role="dialog" aria-label="設定"><div class="in">
   <div class="eb">SETTINGS</div><h1>設定</h1>
   <div class="row"><label for="cfgMusic">音樂音量</label><span class="v" id="cfgMusicV"></span><input type="range" id="cfgMusic" min="0" max="100" step="5"></div>
+  <div class="row"><label for="cfgSong">猜歌音量</label><span class="v" id="cfgSongV"></span><input type="range" id="cfgSong" min="0" max="100" step="5"><small>猜歌題播 YouTube 或音檔的音量，和背景音樂分開調</small></div>
   <div class="row"><label for="cfgSfx">音效音量</label><span class="v" id="cfgSfxV"></span><input type="range" id="cfgSfx" min="0" max="100" step="5"><small>拖動時會播一個音效讓你試聽</small></div>
   <div class="row"><label for="cfgMute">全部靜音</label><input type="checkbox" id="cfgMute"><small>和右上角的喇叭按鈕是同一個開關</small></div>
   <div class="row"><label for="cfgTts">自動唸題目</label><input type="checkbox" id="cfgTts"><small>題目一出現就用電腦語音唸出來（猜歌不唸）</small></div>
@@ -368,7 +369,7 @@ function heart(x,y,s,col){ g.save(); g.translate(x,y); g.scale(s/20,s/20); g.fil
   g.beginPath(); g.moveTo(0,8); g.bezierCurveTo(-14,-2,-8,-14,0,-6); g.bezierCurveTo(8,-14,14,-2,0,8); g.fill(); g.restore(); }
 
 // ===== 音效（Web Audio 合成，零外部音檔）=====
-const CFG_DEF = {music:.4, sfx:.8, calm:false, sw:true, tts:true, voice:"", rate:1.3}, CFG = Object.assign({}, CFG_DEF);
+const CFG_DEF = {music:.4, song:1, sfx:.8, calm:false, sw:true, tts:true, voice:"", rate:1.3}, CFG = Object.assign({}, CFG_DEF);
 try{ Object.assign(CFG, JSON.parse(localStorage.getItem("pkq-cfg")) || {}); }catch(e){}
 let SFXM = null;   // 所有音效先經過這個總音量，再送到喇叭
 function dst(c){ if(!SFXM || SFXM.ctx !== c){ const gn = c.createGain(); gn.gain.value = CFG.sfx; gn.connect(c.destination); SFXM = {ctx:c, gn}; } return SFXM.gn; }
@@ -765,8 +766,9 @@ const hitPad = p => allPads().slice().reverse().find(d => !d.hidden && d.hit(p.x
 cv.tabIndex = 0;
 function toggleMute(){ muted = !muted; if(muted && TTS) TTS.cancel(); MUSIC.muted = muted; themeWant(!(scene && scene.noBgm), true); if(!muted) SFX.pop(); }
 function applyCfg(){ MUSIC.volume = CFG.music; if(SFXM) SFXM.gn.gain.value = CFG.sfx; $("#sw").style.display = CFG.sw ? "" : "none"; themeWant(!(scene && scene.noBgm), true); }
+function ytVol(){ if(YTP.p && YTP.p.setVolume) YTP.p.setVolume(Math.round(CFG.song*100)); }   // 猜歌正在播時拖動猜歌音量，馬上生效（只在使用者操作時呼叫，此時 YTP 已宣告）
 function saveCfg(){ try{ localStorage.setItem("pkq-cfg", JSON.stringify(CFG)); }catch(e){} }
-function syncCfgUi(){ $("#cfgMusic").value = Math.round(CFG.music*100); $("#cfgMusicV").textContent = Math.round(CFG.music*100); $("#cfgSfx").value = Math.round(CFG.sfx*100); $("#cfgSfxV").textContent = Math.round(CFG.sfx*100);
+function syncCfgUi(){ $("#cfgMusic").value = Math.round(CFG.music*100); $("#cfgMusicV").textContent = Math.round(CFG.music*100); $("#cfgSong").value = Math.round(CFG.song*100); $("#cfgSongV").textContent = Math.round(CFG.song*100); $("#cfgSfx").value = Math.round(CFG.sfx*100); $("#cfgSfxV").textContent = Math.round(CFG.sfx*100);
   $("#cfgMute").checked = muted; $("#cfgCalm").checked = CFG.calm; $("#cfgSw").checked = CFG.sw;
   $("#cfgTts").checked = CFG.tts; $("#cfgRate").value = CFG.rate; $("#cfgRateV").textContent = CFG.rate.toFixed(1) + "x"; voiceList(); }
 function voiceList(){ const vs = TTS ? TTS.getVoices().filter(v => /^zh|^cmn|^yue/i.test(v.lang)) : [];   // 語音清單要等瀏覽器載完，所以載完時再填一次
@@ -775,6 +777,7 @@ if(TTS) TTS.addEventListener("voiceschanged", () => { if(!$("#cfg").hidden) voic
 function openCfg(){ syncCfgUi(); $("#cfg").hidden = false; SFX.pop(); }
 function closeCfg(){ $("#cfg").hidden = true; cv.focus({preventScroll:true}); }
 $("#cfgMusic").oninput = e => { CFG.music = e.target.value/100; $("#cfgMusicV").textContent = e.target.value; applyCfg(); saveCfg(); };
+$("#cfgSong").oninput = e => { CFG.song = e.target.value/100; $("#cfgSongV").textContent = e.target.value; ytVol(); saveCfg(); };
 $("#cfgSfx").oninput = e => { CFG.sfx = e.target.value/100; $("#cfgSfxV").textContent = e.target.value; applyCfg(); saveCfg(); };
 $("#cfgSfx").onchange = () => SFX.pop();
 $("#cfgMute").onchange = e => { if(e.target.checked !== muted) toggleMute(); };
@@ -784,7 +787,7 @@ $("#cfgVoice").onchange = e => { CFG.voice = e.target.value; saveCfg(); speak("�
 $("#cfgRate").oninput = e => { CFG.rate = +e.target.value; $("#cfgRateV").textContent = CFG.rate.toFixed(1) + "x"; saveCfg(); };
 $("#cfgSay").onclick = () => speak("台灣羽球男雙組合麟洋配，在 2024 年巴黎奧運成功衛冕金牌。", true);
 $("#cfgSw").onchange = e => { CFG.sw = e.target.checked; applyCfg(); saveCfg(); };
-$("#cfgReset").onclick = () => { Object.assign(CFG, CFG_DEF); applyCfg(); saveCfg(); syncCfgUi(); };
+$("#cfgReset").onclick = () => { Object.assign(CFG, CFG_DEF); applyCfg(); ytVol(); saveCfg(); syncCfgUi(); };
 $("#cfgClose").onclick = closeCfg;
 $("#cfg").addEventListener("pointerdown", e => { if(e.target.id === "cfg") closeCfg(); });
 if(document.fullscreenEnabled){ $("#cfgFs").onclick = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} }; } else $("#cfgFsRow").hidden = true;
@@ -1460,6 +1463,40 @@ async function nextListSong(){ const ids = (await playlistIds()).filter(v => !PL
   let left = ids.filter(v => !PL.used.has(v)); if(!left.length){ PL.used.clear(); left = ids; }   // 整份歌單都出過了才重新開始
   const v = left[Math.floor(Math.random()*left.length)]; PL.used.add(v); return v; }
 // 猜歌的時間軸（一般答題與加賽共用）：顯示播放進度，點一下或拖到哪裡就跳到那裡
+// 猜歌播放面板的動態：旋轉黑膠、唱臂、繞著唱片的環狀音量條、左右對稱音量條、往上飄的音符，配色和開場字幕的猜歌風格一樣
+// YouTube 的聲音拿不到，音量條是用 sin 函數算出來的動態，不是真的頻譜。暫停時唱片減速停下、唱臂抬起、音量條收起來
+const SV = {spin:0, v:0, arm:0, last:0};
+function songViz(mp, on, a){
+  const dt = clamp(T - SV.last, 0, .05); SV.last = T;
+  SV.v += ((on ? 1 : 0) - SV.v)*Math.min(1, dt*2.5); SV.arm += ((on ? 1 : 0) - SV.arm)*Math.min(1, dt*5); SV.spin += SV.v*dt*3.2;
+  const v = SV.v, cx = mp.x + mp.w/2, cy = mp.y + mp.h*.6, R = Math.min(mp.h*.23, mp.w*.18), beat = Math.pow(1 - (T*2) % 1, 3)*v;
+  const lvl = i => .2 + .8*Math.abs(Math.sin(T*6.3 + i*.83)*Math.sin(T*3.7 + i*1.91 + Math.sin(T*.7)));
+  g.save(); g.beginPath(); g.roundRect(mp.x, mp.y, mp.w, mp.h, 10); g.clip(); g.globalAlpha = a;
+  const glow = g.createRadialGradient(cx, cy, R*.5, cx, cy, R*(2.2 + beat*.4)); glow.addColorStop(0, `rgba(95,208,255,${.28*v})`); glow.addColorStop(1, "rgba(95,208,255,0)");
+  g.fillStyle = glow; g.fillRect(mp.x, mp.y, mp.w, mp.h);
+  const gap = R*1.75, side = mp.w/2 - gap - mp.w*.04;   // 兩側音量條：由中間往外變矮
+  if(side > R*.6){ const n = Math.max(4, Math.floor(side/Math.max(8, R*.2))), bw = side/n, hh = mp.h*.27, gr = g.createLinearGradient(0, cy-hh, 0, cy+hh);
+    gr.addColorStop(0, "#ff4fa3"); gr.addColorStop(.5, "#5fd0ff"); gr.addColorStop(1, "#ff4fa3"); g.fillStyle = gr;
+    for(const sd of [-1,1]) for(let i=0;i<n;i++){ const h = Math.max(3, hh*2*(.06 + .94*v*lvl(i*1.3 + (sd > 0 ? 7 : 0)))*(1 - i/n*.55)), x = cx + sd*(gap + i*bw) - (sd < 0 ? bw : 0);
+      g.beginPath(); g.roundRect(x + bw*.2, cy - h/2, bw*.6, h, bw*.3); g.fill(); } }
+  const N = 56; g.lineCap = "round"; g.lineWidth = Math.max(2, Math.PI*2*R/N*.45);   // 環狀音量條，左右對稱
+  for(let i=0;i<N;i++){ const th = i/N*Math.PI*2 - Math.PI/2, L = R*(.06 + .44*v*lvl(Math.min(i, N-i))), r0 = R*1.1;
+    g.strokeStyle = `hsl(${190 + 140*Math.abs(Math.sin(th/2 + Math.PI/4))},95%,66%)`; g.beginPath(); g.moveTo(cx + Math.cos(th)*r0, cy + Math.sin(th)*r0); g.lineTo(cx + Math.cos(th)*(r0+L), cy + Math.sin(th)*(r0+L)); g.stroke(); }
+  g.save(); g.translate(cx, cy); g.rotate(SV.spin);   // 黑膠唱片
+  g.fillStyle = "#0b0f17"; g.beginPath(); g.arc(0,0,R,0,7); g.fill();
+  g.strokeStyle = "rgba(255,255,255,.09)"; g.lineWidth = 1.2; for(let r=R*.42; r<R*.97; r+=R*.07){ g.beginPath(); g.arc(0,0,r,0,7); g.stroke(); }
+  g.fillStyle = "rgba(255,255,255,.1)"; g.beginPath(); g.moveTo(0,0); g.arc(0,0,R,-.5,.15); g.fill();
+  g.fillStyle = "#5fd0ff"; g.beginPath(); g.arc(0,0,R*.34,0,7); g.fill(); g.fillStyle = "#ff4fa3"; g.beginPath(); g.moveTo(0,0); g.arc(0,0,R*.34,-.6,1.2); g.fill();
+  g.fillStyle = "#0b0f17"; g.beginPath(); g.arc(0,0,R*.05,0,7); g.fill(); g.restore();
+  const px = cx + R*1.3, py = cy - R*1.05, play = Math.atan2(cy + R*.2 - py, cx + R*.5 - px), rest = Math.atan2(cy + R*.75 - py, cx + R*1.45 - px), an = rest + (play - rest)*SV.arm, len = Math.hypot(cx + R*.5 - px, cy + R*.2 - py);   // 唱臂：播放時放到唱片上，暫停時抬到旁邊
+  g.strokeStyle = "#cfd8e3"; g.lineWidth = Math.max(2, R*.07); g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(an)*len, py + Math.sin(an)*len); g.stroke();
+  g.save(); g.translate(px + Math.cos(an)*len, py + Math.sin(an)*len); g.rotate(an); g.fillStyle = "#e9eef5"; g.fillRect(-R*.06, -R*.09, R*.2, R*.18); g.restore();
+  g.fillStyle = "#8a96a6"; g.beginPath(); g.arc(px, py, R*.13, 0, 7); g.fill(); g.fillStyle = "#e9eef5"; g.beginPath(); g.arc(px, py, R*.06, 0, 7); g.fill();
+  for(let k=0;k<6;k++){ const ph = (T*.32 + k/6) % 1, sd = k % 2 ? 1 : -1;   // 往上飄的音符，只飄到標題下方
+    txt(["♪","♫","♬"][k%3], cx + sd*R*(1.2 + .5*Math.sin(k*2.3 + ph*5)), cy - R*.3 - ph*(cy - R*.3 - mp.y - mp.h*.26), {size:Math.max(12, R*.32), w:900, c:k%3 === 1 ? "#ff7ab8" : "#7fe6ff", a:a*v*Math.sin(ph*Math.PI)}); }
+  g.restore();
+  if(beat > .02 && a > .5){ g.save(); g.globalAlpha = beat*.8; g.strokeStyle = "#7fe6ff"; g.lineWidth = 2; g.shadowColor = "#5fd0ff"; g.shadowBlur = 18; g.beginPath(); g.roundRect(mp.x, mp.y, mp.w, mp.h, 10); g.stroke(); g.restore(); }   // 外框跟著拍子亮
+}
 function drawTimeline(tl, pl){ const pos = pl.pos(), d = pl.dur(), f = d ? clamp(pos/d,0,1) : 0, mmss = v => Math.floor(v/60)+":"+String(Math.floor(v%60)).padStart(2,"0");
   g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(tl.x,tl.y,tl.w,tl.h); g.fillStyle = C.gold; g.fillRect(tl.x,tl.y,tl.w*f,tl.h); g.fillStyle = "#fff"; g.beginPath(); g.arc(tl.x+tl.w*f,tl.y+tl.h/2,tl.h*.9,0,7); g.fill();
   txt(d ? `${mmss(pos)} / ${mmss(d)}` : "載入中…",tl.x+tl.w,tl.y+tl.h+14,{size:Math.max(11,12*u+1),f:DISP,c:C.fg,align:"right",a:.85}); if(tl.w >= 300) txt("點時間軸可以跳到想聽的位置",tl.x,tl.y+tl.h+14,{size:Math.max(11,12*u),w:500,c:C.fg,align:"left",a:.6}); }
@@ -1483,9 +1520,9 @@ function songPlayer(){ let r = null, el = null, yt = null, bus = null, playing =
           YTP.onErr = code => { if(my !== gen) return; if(r.list && (r.tries = (r.tries || 0) + 1) <= 8){ PL.bad.add(yt); r.yt = ""; return P.load(r); }   // 歌單裡不能播的歌：記下來，自動換一首
             playing = false; P.err = code === 101 || code === 150 ? "這支影片的上傳者不允許在其他網站播放，請換一支影片或改上傳音檔" : code === 100 ? "找不到這支影片（可能已刪除或設為私人）" : `YouTube 播放失敗（錯誤 ${code}），請換一支影片`; };
           YTP.onPlay = () => { YTP.onPlay = null; if(r.list && !r.title) r.title = (p.getVideoData() || {}).title || ""; const d = p.getDuration(); if(d > 5) p.seekTo(r.start != null && r.start < d - 1 ? r.start : Math.floor(d*Math.random()*.9), true); };   // 題目有指定開始時間就從那裡播
-          p.setVolume(Math.round(CFG.music*100)); if(muted) p.mute(); else p.unMute(); p.loadVideoById(yt); if(!playing) p.pauseVideo(); })
+          p.setVolume(Math.round(CFG.song*100)); if(muted) p.mute(); else p.unMute(); p.loadVideoById(yt); if(!playing) p.pauseVideo(); })
         .catch(() => { if(my !== gen) return; yt = null; dur = nDur(); P.err = "YouTube 載入失敗（這台電腦可能沒有網路），先改播占位旋律"; P.play(dur*Math.random()*.6); });   // 沒網路時改播占位旋律
-      if(el){ el.onloadedmetadata = () => { el.currentTime = r.start != null && r.start < el.duration - 1 ? r.start : el.duration*Math.random()*.9; }; el.volume = CFG.music; el.muted = muted; el.play().catch(() => {}); return; }
+      if(el){ el.onloadedmetadata = () => { el.currentTime = r.start != null && r.start < el.duration - 1 ? r.start : el.duration*Math.random()*.9; }; el.volume = CFG.song; el.muted = muted; el.play().catch(() => {}); return; }
       P.play(dur*Math.random()*.6); },
     play(from){ stopNodes(); playing = true;
       if(yt){ if(yp()){ if(from != null) yp().seekTo(from, true); yp().playVideo(); } return; }
@@ -1574,7 +1611,7 @@ function Quiz(kind = "quiz"){
       if(n > 1) txt(`QUESTION ${Math.min(qi+1,n)} / ${n}`,s.lb.x,s.lb.y,{size:11*u+2,f:DISP,c:C.fg,ls:3,a:.8});
       if(phase !== "end") qLines.forEach((l,i) => txt(l,s.qx,s.qy+i*s.qs*1.35,{size:s.qs,w:900,c:"#fff",stroke:"rgba(0,0,0,.6)",sw:6}));
       if(song){ const on = pl.playing; g.save(); g.fillStyle = rev ? "rgba(20,14,4,.7)" : "rgba(0,0,0,.45)"; g.strokeStyle = rev ? C.gold : C.cyan; g.lineWidth = rev ? 3 : 2; g.beginPath(); g.roundRect(mp.x,mp.y,mp.w,mp.h,10); g.fill(); g.stroke();
-        for(let i=0;i<12;i++){ const bh = mp.h*.62*(on ? .15+.85*Math.abs(Math.sin(T*7+i*1.3)) : .06), bx = mp.x+mp.w*.1+i*mp.w*.8/12; g.globalAlpha = rev ? .15 : 1; g.fillStyle = i%2 ? C.cyan : C.gold; g.fillRect(bx,mp.y+mp.h*.8-bh,mp.w*.8/12-4,bh); } g.restore();
+        g.restore(); songViz(mp, on, rev ? .15 : pl.err ? .3 : 1);
         if(rev){   // 公布答案：歌名放進播放面板正中間，字太長就換行縮小，不和題目、按鈕重疊
           txt("答案",mp.x+mp.w/2,mp.y+Math.max(16,mp.h*.13),{size:Math.max(12,Math.min(mp.h*.11,16*u+2)),w:700,c:C.fg,ls:4,a:.8});
           let fs = Math.max(18, Math.min(mp.h*.24, 40*u+6)), ls = wrap(ansText(), mp.w-40, `900 ${fs}px ${CJK}`); while(ls.length > 3 && fs > 14){ fs *= .9; ls = wrap(ansText(), mp.w-40, `900 ${fs}px ${CJK}`); } ls = ls.slice(0,3);
