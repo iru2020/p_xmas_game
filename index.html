@@ -369,7 +369,7 @@ function heart(x,y,s,col){ g.save(); g.translate(x,y); g.scale(s/20,s/20); g.fil
   g.beginPath(); g.moveTo(0,8); g.bezierCurveTo(-14,-2,-8,-14,0,-6); g.bezierCurveTo(8,-14,14,-2,0,8); g.fill(); g.restore(); }
 
 // ===== 音效（Web Audio 合成，零外部音檔）=====
-const CFG_DEF = {music:.4, song:1, sfx:.8, calm:false, sw:true, tts:true, voice:"", rate:1.3}, CFG = Object.assign({}, CFG_DEF);
+const CFG_DEF = {music:.4, song:.8, sfx:.8, calm:false, sw:true, tts:true, voice:"", rate:1.3}, CFG = Object.assign({}, CFG_DEF);
 try{ Object.assign(CFG, JSON.parse(localStorage.getItem("pkq-cfg")) || {}); }catch(e){}
 let SFXM = null;   // 所有音效先經過這個總音量，再送到喇叭
 function dst(c){ if(!SFXM || SFXM.ctx !== c){ const gn = c.createGain(); gn.gain.value = CFG.sfx; gn.connect(c.destination); SFXM = {ctx:c, gn}; } return SFXM.gn; }
@@ -1420,15 +1420,15 @@ $("#bkReset").onclick = () => askConfirm("要恢復內建題庫嗎？","所有�
 
 function returnFromPreview(){ CUR = null; OT = null; setScene(Home()); openBank(); }   // 不做轉場：題庫頁直接蓋回來，不會先閃過首頁
 // 最後 10 秒的倒數音效：每秒一聲大聲的電子「滴」（最後 3 秒變高音），剛進入最後 10 秒時加一聲拳擊鈴「叮」提醒快結束，時間到「叮叮叮」
-// 音效線路和試聽頁一樣：音效音量 → 壓縮器（自動補音量）→ 再放大 1.6 倍 → 限幅器（不破音）→ 喇叭。殘響分兩種：滴聲送一點極短的殘響，鈴聲再多送一點房間殘響
+// 音效線路和試聽頁一樣：固定 0.8 → 壓縮器（自動補音量）→ 再放大 1.6 倍 → 限幅器（不破音）→ 音效音量 → 喇叭。音效音量要放在最後，放在壓縮器前面會被自動補音量抵銷，拖滑桿幾乎沒變化。預設音效音量 0.8 = 試聽頁音量的 80%。殘響分兩種：滴聲送一點極短的殘響，鈴聲再多送一點房間殘響
 const CD_V = {beep:.55, ding:.55, up:.6};
 let CDB = null;
-function cdOut(c){ if(!CDB || CDB.ctx !== c){ const pre = c.createGain(), comp = c.createDynamicsCompressor(), mk = c.createGain(), lim = c.createDynamicsCompressor();
+function cdOut(c){ if(!CDB || CDB.ctx !== c){ const pre = c.createGain(), comp = c.createDynamicsCompressor(), mk = c.createGain(), lim = c.createDynamicsCompressor(), vol = c.createGain(); pre.gain.value = .8;
     comp.threshold.value = -20; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = .002; comp.release.value = .25; mk.gain.value = 1.6;
-    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .1; pre.connect(comp).connect(mk).connect(lim).connect(c.destination);
+    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .1; pre.connect(comp).connect(mk).connect(lim).connect(vol).connect(c.destination);
     const verb = (secs, decay, w) => { const cv = c.createConvolver(), g = c.createGain(); cv.buffer = irBuf(c, secs, decay); g.gain.value = w; cv.connect(g).connect(pre); return cv; };
-    CDB = {ctx:c, pre, tight:verb(.35, 4, .35), room:verb(1.3, 3, .4)}; }
-  CDB.pre.gain.value = CFG.sfx; return CDB; }
+    CDB = {ctx:c, pre, vol, tight:verb(.35, 4, .35), room:verb(1.3, 3, .4)}; }
+  CDB.vol.gain.value = CFG.sfx; return CDB; }
 const cdSend = (a, n, sends) => { const b = cdOut(a); for(const k in sends){ const g = a.createGain(); g.gain.value = sends[k]; n.connect(g).connect(k === "dry" ? b.pre : b[k]); } };
 function cdTone(f, t0, d, type, v, sends, lp){ const a = A(); if(!a) return; const o = a.createOscillator(), gn = a.createGain(), t = a.currentTime + t0;
   o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(.0001, t); gn.gain.exponentialRampToValueAtTime(v, t + .002); gn.gain.exponentialRampToValueAtTime(.0001, t + d);
