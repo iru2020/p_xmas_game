@@ -1419,7 +1419,26 @@ $("#bkFile").onchange = e => { const f = e.target.files[0]; e.target.value = "";
 $("#bkReset").onclick = () => askConfirm("要恢復內建題庫嗎？","所有自訂與修改過的題目、上傳的圖片和音檔都會清除，換回內建的占位題庫，無法復原。","恢復",resetBank);
 
 function returnFromPreview(){ CUR = null; OT = null; setScene(Home()); openBank(); }   // 不做轉場：題庫頁直接蓋回來，不會先閃過首頁
-// ===== 每一小題 30 秒倒數（答題、加賽共用）：最後 10 秒每秒嗶一聲、畫面泛紅、數字跳動；時間到呼叫 onUp =====
+// 最後 10 秒的倒數音效：每秒一聲大聲的電子「滴」（最後 3 秒變高音），剛進入最後 10 秒時加一聲拳擊鈴「叮」提醒快結束，時間到「叮叮叮」
+// 音效線路和試聽頁一樣：音效音量 → 壓縮器（自動補音量）→ 再放大 1.6 倍 → 限幅器（不破音）→ 喇叭。殘響分兩種：滴聲送一點極短的殘響，鈴聲再多送一點房間殘響
+const CD_V = {beep:.55, ding:.55, up:.6};
+let CDB = null;
+function cdOut(c){ if(!CDB || CDB.ctx !== c){ const pre = c.createGain(), comp = c.createDynamicsCompressor(), mk = c.createGain(), lim = c.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = .002; comp.release.value = .25; mk.gain.value = 1.6;
+    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .1; pre.connect(comp).connect(mk).connect(lim).connect(c.destination);
+    const verb = (secs, decay, w) => { const cv = c.createConvolver(), g = c.createGain(); cv.buffer = irBuf(c, secs, decay); g.gain.value = w; cv.connect(g).connect(pre); return cv; };
+    CDB = {ctx:c, pre, tight:verb(.35, 4, .35), room:verb(1.3, 3, .4)}; }
+  CDB.pre.gain.value = CFG.sfx; return CDB; }
+const cdSend = (a, n, sends) => { const b = cdOut(a); for(const k in sends){ const g = a.createGain(); g.gain.value = sends[k]; n.connect(g).connect(k === "dry" ? b.pre : b[k]); } };
+function cdTone(f, t0, d, type, v, sends, lp){ const a = A(); if(!a) return; const o = a.createOscillator(), gn = a.createGain(), t = a.currentTime + t0;
+  o.type = type; o.frequency.value = f; gn.gain.setValueAtTime(.0001, t); gn.gain.exponentialRampToValueAtTime(v, t + .002); gn.gain.exponentialRampToValueAtTime(.0001, t + d);
+  let n = o.connect(gn); if(lp){ const fl = a.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = lp; n = n.connect(fl); } cdSend(a, n, sends); o.start(t); o.stop(t + d + .05); }
+function cdClick(t0, v, sends){ const a = A(); if(!a) return; const len = Math.floor(a.sampleRate*.02), buf = a.createBuffer(1, len, a.sampleRate), ch = buf.getChannelData(0); for(let i=0;i<len;i++) ch[i] = Math.random()*2 - 1;
+  const s = a.createBufferSource(), fl = a.createBiquadFilter(), gn = a.createGain(), t = a.currentTime + t0; s.buffer = buf; fl.type = "highpass"; fl.frequency.value = 4000; fl.Q.value = .8;
+  gn.gain.setValueAtTime(.0001, t); gn.gain.exponentialRampToValueAtTime(v, t + .003); gn.gain.exponentialRampToValueAtTime(.0001, t + .02); cdSend(a, s.connect(fl).connect(gn), sends); s.start(t); s.stop(t + .04); }
+function cdBeep(t0, f){ const o = {dry:1, tight:.3}; cdTone(f, t0, .11, "square", CD_V.beep, o, 6000); cdTone(f, t0, .11, "sine", CD_V.beep*.8, o); }
+function cdDing(t0, v = CD_V.ding){ const o = {dry:1, tight:.4, room:.35}; [[1,1],[2.32,.55],[4.25,.32],[6.63,.18]].forEach(([r,k]) => cdTone(1180*r, t0, 1.3*(1.1 - r/10), "sine", v*k, o)); cdClick(t0, v*.4, o); }
+// ===== 每一小題 30 秒倒數（答題、加賽共用）：最後 10 秒每秒「滴」一聲（音效見上面的 cdBeep）、畫面泛紅、數字跳動；時間到呼叫 onUp =====
 const QTIME = 30;
 function qTimer(onUp){ const t = {t0:0, on:false, up:false, last:0, fz:null,
   left(){ return t.on ? Math.max(0, QTIME - (T - t.t0)) : t.up ? 0 : t.fz; },
@@ -1427,8 +1446,8 @@ function qTimer(onUp){ const t = {t0:0, on:false, up:false, last:0, fz:null,
   stop(){ if(t.on){ t.fz = t.left(); t.on = false; } },
   resume(){ if(!t.on && !t.up && t.fz != null){ t.t0 = T - (QTIME - t.fz); t.on = true; t.fz = null; } },   // 從停下的秒數繼續
   step(){ if(!t.on) return; const l = QTIME - (T - t.t0), sec = Math.ceil(l);
-    if(l > 0 && sec <= 10 && sec !== t.last){ t.last = sec; tone(sec <= 3 ? 75 : 60, 0, .32, "sine", .9, 38); tone(sec <= 3 ? 150 : 120, 0, .14, "square", sec <= 3 ? .26 : .2, 70); noise(0, .05, 900, .18); redFlash = Math.max(redFlash, sec <= 3 ? .24 : .12); }
-    if(l <= 0){ t.on = false; t.up = true; tone(70,0,1.2,"sine",1,28); tone(150,0,.8,"sawtooth",.3,50); tone(110,0,.8,"square",.18,45); noise(0,.35,600,.3); shake = 16; redFlash = .55; onUp(); } },
+    if(l > 0 && sec <= 10 && sec !== t.last){ t.last = sec; if(sec === 10) cdDing(0); cdBeep(0, sec <= 3 ? 2300 : 1900); redFlash = Math.max(redFlash, sec <= 3 ? .24 : .12); }
+    if(l <= 0){ t.on = false; t.up = true; [0,.28,.56].forEach(d => cdDing(d, CD_V.up)); shake = 16; redFlash = .55; onUp(); } },
   draw(){ const l = t.left(); if(l == null) return; const sec = Math.ceil(l), hot = sec <= 10, R = 24*u+10, x = W-16-R, y = muteBtn.y + muteBtn.r + 16 + R, col = hot ? C.red : C.cyan, k = hot && t.on ? 1 + .18*(l % 1) : 1;
     g.save(); g.translate(x,y); g.scale(k,k);
     g.fillStyle = "rgba(4,10,22,.75)"; g.beginPath(); g.arc(0,0,R,0,7); g.fill();
