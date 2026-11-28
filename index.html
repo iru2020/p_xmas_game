@@ -301,7 +301,7 @@ const RULES = {quiz:["看清楚題目","選一個禮物盒拆開","答對拆到�
                sort:["畫面上有幾個項目，順序是亂的","隊伍用說的講出正確順序","主持人公布答案後判定答對或答錯"],
                tf:["畫面上有一段敘述","判斷這句話是真的還是假的","點選「真」或「假」，馬上公布答案"],
                rhythm:["共 5 run，每 run 圖片先一張張出現","接著依序亮起邊框，拿起麥克風跟著念","結束後由主持人判定成功或失敗"],
-               buzz:["主持人念題，先舉手的隊伍回答","主持人判定對錯，答錯的隊伍這題不能再搶","先答對的隊伍勝出"]};
+               buzz:["主持人念完題目，按「開始搶答」","最先舉手的隊伍回答，答錯的隊伍這題不能再搶","先答對的隊伍勝出"]};
 // 抽卡、說明頁、開場大標題顯示的名稱：不露出題名，只顯示題型，每種題型隨機一個。同一題在這次開啟中固定用同一個，抽卡到開場看到的一樣
 const SHOW_TITLES = {quiz:["選擇題大挑戰","四選一！","禮物盒選選看","你選哪一個？"], song:["猜歌大考驗","前奏猜猜看","耳朵大挑戰","這首歌叫什麼？"], grid:["九宮格數一數","火眼金睛","找找看有幾個"],
   gridName:["九宮格猜猜看","這些是什麼？","看圖說答案"], gridPick:["九宮格找找看","哪幾個符合？","火眼金睛"], sort:["排序大挑戰","誰先誰後？","順序排排看"], tf:["真假大考驗","是真的嗎？","真的假的？"], rhythm:["節奏大挑戰","跟著節奏念","節拍大考驗"], buzz:["搶答大挑戰"]};
@@ -735,6 +735,8 @@ addEventListener("keydown", e => {
   if(reload && scene && scene.guard){ e.preventDefault(); modal ? closeGuard() : openGuard(); }
   else if(e.key === "Escape" && modal) closeGuard();
 });
+addEventListener("keydown", e => { const tag = (e.target && e.target.tagName) || "";   // 場景自己的鍵盤快捷鍵（目前只有加賽）。設定、題庫、分隊視窗打開或游標在輸入框時不處理
+  if(modal || paused || !scene || !scene.onKey || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tag) || !$("#cfg").hidden || !$("#bank").hidden || !$("#setup").hidden) return; scene.onKey(e); });
 addEventListener("beforeunload", e => { if(scene && scene.guard && !modal?.leaving){ e.preventDefault(); e.returnValue = ""; } });
 const allPads = () => modal ? modal.pads : [muteBtn, gearBtn, ...gamePads(), ...(scene.pads||[])];
 function tick(now){
@@ -1072,6 +1074,8 @@ const TYPE_HELP = {
 const esc = v => String(v).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const typeKey = q => { const m = q.type === "grid" && q.rounds && q.rounds[0] && q.rounds[0].mode; return m === "name" ? "gridName" : m === "pick" ? "gridPick" : q.type; };   // 說明頁和開場字幕用：九宮格分兩種玩法
 // 開場大標題：題型名稱本身已經是「四選一！」「你選哪一個？」這種結尾時，不再多加驚嘆號
+const OT_NAME = {quiz:"選擇題", song:"猜歌", grid:"九宮格", sort:"排序", tf:"真假", buzz:"快問快答"}, otTitle = q => q.type === "buzz" ? "快問快答" : (OT_NAME[q.type] || "") + "搶答";   // 加賽：說明頁和開場字幕的大標題，例如「猜歌搶答」
+const OT_INTRO = ["加賽搶答！","聽主持人念題！","搶先舉手！"];
 const bigOf = q => { const t = showTitle(q); return /[！？!?]$/.test(t) ? t : t + "！"; };
 const introOf = q => ({lines: q.intro || INTRO[typeKey(q)], big: bigOf(q), own: !!q.intro});
 function bankRounds(q){   // 這一題實際會用到的內容（沒指定就是占位內容）
@@ -1971,7 +1975,7 @@ function Draw(ci, otPool){   // otPool：加賽時從這些搶答題裡抽
 // ===== 說明頁的玩法示意：每種題型一段會循環播放的小動畫 =====
 function demoDraw(type,d){
   const pickM = type === "gridPick", nameM = type === "gridName"; if(nameM || pickM) type = "grid";
-  const P = {quiz:6, song:7, grid:7, rhythm:8, sort:8, tf:6}[type] || 6, t = T % P, w = d.w, h = d.h-12, x0 = d.x-w/2, y0 = d.y+6, cx = d.x, cy = y0+h*.44, k = Math.min(h*.6, w/5), c01 = v => clamp(v,0,1);
+  const P = {quiz:6, song:7, grid:7, rhythm:8, sort:8, tf:6, buzz:7}[type] || 6, t = T % P, w = d.w, h = d.h-12, x0 = d.x-w/2, y0 = d.y+6, cx = d.x, cy = y0+h*.44, k = Math.min(h*.6, w/5), c01 = v => clamp(v,0,1);
   g.save(); g.fillStyle = "rgba(0,0,0,.35)"; g.strokeStyle = "rgba(95,208,255,.5)"; g.lineWidth = 2; g.beginPath(); g.roundRect(x0,y0,w,h,12); g.fill(); g.stroke();
   const cap = a => txt(a,cx,y0+h-Math.max(12,h*.1),{size:Math.max(12,h*.1),w:900,c:C.gold,maxW:w-16,stroke:"rgba(0,0,0,.6)",sw:4}),
     hand = (x,y,press) => txt("👆",x,y+press*5,{size:k*.55,f:EMO}),
@@ -1984,6 +1988,12 @@ function demoDraw(type,d){
     xs.forEach((x,i) => box(x,cy+k*.1,k*.55,BOX_COLORS[i],i === 2 ? o : 0,o > .5 && i !== 2));
     if(t >= 2) hand(lerp(xs[0]-k*.4,xs[2],easeOut(c01((t-2)/1))),cy+k*.55,t > 3 && t < 3.5 ? 1 : 0);
     cap(t < 2 ? "先看清楚題目" : t < 3.6 ? "選一個禮物盒" : "拆開看看：答對拆到獎品"); }
+  else if(type === "buzz"){   // 加賽搶答：主持人念題後按開始 → 最先舉手的隊伍回答 → 主持人判定
+    if(t < 2.4){ g.fillStyle = "#16324f"; g.beginPath(); g.roundRect(x0+w*.12,cy-k*.45,w*.36,k*.7,8); g.fill(); txt("題目",x0+w*.3,cy-k*.1,{size:k*.24,w:900,c:C.cyan}); txt("🎤",x0+w*.12,cy+k*.2,{size:k*.45,f:EMO});
+      pill(x0+w*.72,cy-k*.1,"開始搶答",C.coral,t > 1.7); hand(lerp(x0+w*.9,x0+w*.72,easeOut(c01(t-1))),cy+k*.3,t > 1.7 && t < 2.1 ? 1 : 0); cap("主持人念完題目，按「開始搶答」"); }
+    else if(t < 4.6){ const cols = [C.coral,"#ff8a3d",C.violet]; cols.forEach((col,i) => { const x = cx + (i-1)*w*.24; pill(x,cy+k*.35,["A 隊","B 隊","C 隊"][i],col,i === 1 && t > 3.3); if(i === 1 && t > 2.9) txt("✋",x,cy-k*.25 - Math.sin(Math.min(1,(t-2.9)*4)*Math.PI/2)*k*.15,{size:k*.5,f:EMO}); });
+      cap(t < 3.3 ? "最先舉手的隊伍搶到" : "主持人點那一隊，換他們回答"); }
+    else { pill(cx-w*.14,cy,"答對",C.green,t > 5.8); pill(cx+w*.14,cy,"答錯",C.coral,false); hand(lerp(cx+w*.2,cx-w*.14,easeOut(c01(t-4.8))),cy+k*.4,t > 5.8 && t < 6.3 ? 1 : 0); cap("答錯的隊伍不能再搶，先答對的勝出"); } }
   else if(type === "song"){
     if(t < 3){ txt("🔊",x0+w*.3,cy,{size:k*.6,f:EMO}); for(let i=0;i<3;i++){ g.strokeStyle = C.cyan; g.globalAlpha = 1-((t*1.5+i/3)%1); g.lineWidth = 3; g.beginPath(); g.arc(x0+w*.3,cy,k*.4+((t*1.5+i/3)%1)*k*.6,-.8,.8); g.stroke(); } g.globalAlpha = 1; ["♪","♫","♪"].forEach((n,i) => txt(n,x0+w*(.5+i*.1),cy-Math.sin(t*3+i)*k*.2,{size:k*.4,w:900,c:C.gold})); cap("播放歌曲的其中一段"); }
     else if(t < 5){ txt("🗣️",x0+w*.3,cy,{size:k*.6,f:EMO}); g.fillStyle = "#fff"; g.beginPath(); g.roundRect(x0+w*.42,cy-k*.3,w*.4,k*.55,10); g.fill(); txt("我知道！是…",x0+w*.62,cy-k*.02,{size:Math.max(12,k*.22),w:900,c:"#1a2a44"}); cap("由答題者直接講出歌名"); }
@@ -2017,20 +2027,20 @@ function demoDraw(type,d){
 const BOX_COLORS = ["#5fd0ff","#8b7bff","#D9B26A","#35c98a"];
 function Brief(q, resume, preview){
   let starting = false;
-  const c = CATS[q.cat], team = curTeam(), rules = OT ? [...(OT.preview ? ["預覽加賽版：不會計分，也不影響比賽"] : []), `加賽：${otVs()}`, ...RULES.buzz, `每題限時 ${QTIME} 秒`] : [preview ? "預覽模式：不會計分，也不影響比賽" : `挑戰隊伍：${team.name}`, ...(resume ? ["上次在這題中斷，按 START 重新開始這題"] : []), ...RULES[typeKey(q)], q.type === "rhythm" ? "挑戰成功得 1 分" : `限時 ${QTIME} 秒，答對得 1 分`].concat(q.placeholder ? ["（占位題目，正式題目待提供）"] : []);
+  const c = CATS[q.cat], team = curTeam(), rules = OT ? [...(OT.preview ? ["預覽加賽版：不會計分，也不影響比賽"] : []), `加賽：${otVs()}`, ...RULES.buzz, `搶答開始後限時 ${QTIME} 秒`] : [preview ? "預覽模式：不會計分，也不影響比賽" : `挑戰隊伍：${team.name}`, ...(resume ? ["上次在這題中斷，按 START 重新開始這題"] : []), ...RULES[typeKey(q)], q.type === "rhythm" ? "挑戰成功得 1 分" : `限時 ${QTIME} 秒，答對得 1 分`].concat(q.placeholder ? ["（占位題目，正式題目待提供）"] : []);
   const lines = q.intro || INTRO[typeKey(q)], big = bigOf(q), next = OT ? () => OTBuzz(q) : q.type === "rhythm" ? () => Rhythm() : ["quiz","song","grid"].includes(q.type) ? () => Quiz(q.type) : () => Round(q.type);
   const start = new Pad({r:80,pill:[1.3,.56],color:c.color === "#003255" ? "#4aa3df" : c.color,custom:(x,y,r) => txt("START",x,y,{size:r*.3,f:DISP,w:900,c:"#fff",ls:2,stroke:"rgba(0,0,0,.3)",sw:3})}), back = backPad();
   return {pads: OT && !OT.preview ? [start] : [start,back], muffle:true,
     metrics(){ const rs = Math.max(13, Math.min(18*u+2, W*.045)), gap = rs*1.75, y1 = hdrBottom(hdrSz())+16+rs/2, yEnd = y1+(rules.length-1)*gap+rs/2; return {rs,gap,y1,yEnd}; },
     layout(){ const m = this.metrics(), top = m.yEnd+14, bot = H-insB-34, ah = bot-top, dh = ah >= 200 ? Math.min(ah*.5, 210) : 0, ah2 = ah-dh; this.demo = {x:W/2, y:top, w:Math.min(W-32,560), h:dh}; start.r = Math.min(W*.2, ah2/2.5, 100*u*1.1); start.x = W/2; start.y = top + dh + ah2/2; back.x = 16+back.r; back.y = H-insB-16-back.r; },   // 玩法動畫：電腦瀏覽器視窗常常不夠高，剩 200px 就畫，和 START 鈕各分一半
-    draw(){ header(OT ? `${c.en}・SUDDEN DEATH` : `${c.en}・RUN ${S.run}`, showTitle(q), hdrSz()); const m = this.metrics();
+    draw(){ header(OT ? `${c.en}・SUDDEN DEATH` : `${c.en}・RUN ${S.run}`, OT ? otTitle(q) : showTitle(q), hdrSz()); const m = this.metrics();
       rules.forEach((r,i) => txt(r,W/2,m.y1+i*m.gap,{size:m.rs,w:i ? 500 : 900,c:i ? C.fg : C.gold,maxW:W-40,stroke:"rgba(0,0,0,.4)",sw:4,a:r.startsWith("（") ? .6 : 1}));
-      if(this.demo && this.demo.h && !OT && q.type !== "buzz") demoDraw(typeKey(q),this.demo);
+      if(this.demo && this.demo.h) demoDraw(OT ? "buzz" : typeKey(q),this.demo);
       start.glow = .25 + .25*Math.sin(T*4); },
     onPad(p){ if(p === back){ SFX.pop(); if(preview){ returnFromPreview(); return; } if(resume) releaseQuestion(q); go(Home); return; }
       if(starting) return; starting = true; SFX.boom(); ring(start.x,start.y,start.color,20,500,.8,6); burst(start.x,start.y,40,[start.color,C.gold,"#fff"],9);
       Promise.race([preloadMedia(q), new Promise(r => setTimeout(r, 3000))]).then(() => { starting = false;   // 最多等 3 秒，還沒下載完的照片載好後會自己出現
-        if(OT){ go(() => Intro(lines,big,next)); return; }
+        if(OT){ go(() => Intro(OT_INTRO, otTitle(q) + "！", next, typeKey(q))); return; }   // 加賽也用該題型的開場字幕風格，字幕換成搶答用的
         if(preview){ CUR = {q, ti:S.turn, preview:true, make:next}; themeWant(false); go(() => Intro(lines,big,next,typeKey(q))); return; }   // 預覽也完整播開場字幕（點一下可以跳過）
         startQuestion(q); CUR.make = next; themeWant(false); go(() => Intro(lines,big,next,typeKey(q))); }); }};
 }
@@ -2112,7 +2122,7 @@ function OTPick(){
   const hexes = CATS.map((c,k) => new Pad({shape:"hex",color:c.color,label:c.name,icon:c.icon,iconFn:c.logo ? pinkoiLogo : null,glowColor:c.glowColor,keepColor:!!c.logo,inert:true,cid:k}));
   const order = []; let k = Math.floor(Math.random()*cs.length); for(let i=0;i<14;i++) order.push(cs[(k+i) % cs.length]); k += 14; while(order[order.length-1] !== pick) order.push(cs[(k++) % cs.length]);   // 跑燈順序，最後一格停在抽中的分類
   let t0 = 0, i = 0, nextT = 0, gap = .07, cur = -1, doneAt = 0, gone = false;
-  const leave = () => { if(gone) return; gone = true; const pool = otPool(pick); go(() => Draw(pick, pool.length ? pool : [{id:"ot-"+pick, cat:pick, title:`${CATS[pick].name}搶答`, type:"buzz", rounds:[BUZZ0[Math.floor(Math.random()*BUZZ0.length)]], placeholder:true}])); };
+  const leave = () => { if(gone) return; gone = true; const pool = otPool(pick), q = pool.length ? pool[Math.floor(Math.random()*pool.length)] : {id:"ot-"+pick, cat:pick, title:`${CATS[pick].name}搶答`, type:"buzz", rounds:[BUZZ0[Math.floor(Math.random()*BUZZ0.length)]], placeholder:true}; go(() => Brief(q)); };   // 抽到分類就直接進說明頁，不再轉第二次題目轉盤（加賽時一個分類通常只剩一兩題）
   return {noBgm:true, pads:hexes,
     layout(){ const pt = W < H, cols = pt ? 2 : 3, rows = pt ? 3 : 2, top = hdrBottom(hdrSz()) + 40, bot = H - insB - labSz()*1.9 - 16, r = Math.min((W-32)/((cols-1)*1.95+1.73), (bot-top)/((rows-1)*2.1+2.35), 110*u);
       hexes.forEach((p,j) => { const c = j%cols, rw = Math.floor(j/cols); p.r = r; p.x = W/2 + (c-(cols-1)/2)*r*1.95; p.y = (top+bot)/2 + (rw-(rows-1)/2)*r*2.1; }); },
@@ -2141,15 +2151,18 @@ function otRound(q){   // 把各題型轉成搶答用的格式：q 題目、opts
 function OTBuzz(entry){
   if(!OT.used.includes(entry.id)) OT.used.push(entry.id);
   const ids = OT.ids, RL = [otRound(entry)], c = CATS[entry.cat] || CATS[0], pl = songPlayer(), pv = !!OT.preview;   // pv：題庫的「預覽加賽版」
-  let qi = -1, q, phase = "ask", who = -1, out = [], banner = null, qLines = [], oLines = [], teamB = [], okB, noB, endB, winB, moreB, stopB, playB, jumpB, fixB, pickB, last = null, scored = false, resumeAfter = false, ansAt = 0;   // last：上一個被判答錯的隊伍（更正用）。scored：這題已經加了分   // ansAt：公布答案的時間（0 = 還沒公布）
+  let qi = -1, q, phase = "read", who = -1, out = [], banner = null, qLines = [], oLines = [], teamB = [], okB, noB, goB, revB, winB, moreB, stopB, playB, jumpB, fixB, pickB, last = null, flashAt = 0, wrongAt = 0, scored = false, resumeAfter = false, ansAt = 0;   // last：上一個被判答錯的隊伍（更正用）。scored：這題已經加了分   // ansAt：公布答案的時間（0 = 還沒公布）
   const tm = qTimer(timeUp), TC = ["#e0334b","#ff8a3d","#8b7bff","#4aa3df","#35c98a","#D9B26A"];
-  const setPads = L => { s.pads = [...L, ...(q && q.song ? [playB, jumpB] : [])]; s.layout(); };
-  const askPads = () => [...teamB.filter((b,k) => !out.includes(ids[k])), ...(last != null ? [fixB] : [])];   // 還能搶的隊伍；剛判過答錯時多一個「更正」   // 猜歌：播放、換段落一直都在
+  // 流程：read 主持人念題（倒數不動）→ 按「開始搶答」→ ask 搶答中（倒數 30 秒）→ 點最先舉手的隊伍 → answer 作答中（倒數暫停）→ 答對 won／答錯 wrongShow（2 秒後自動回 ask）／時間到 timeup → out
+  const setPads = L => { s.pads = [...L, ...(q && q.song && phase !== "read" ? [playB, jumpB] : [])]; s.layout(); };   // 猜歌：開始搶答後，播放、換段落一直都在
+  const askPads = () => { teamB.forEach((b,k) => b.dim = out.includes(ids[k])); return [...teamB, ...(last != null ? [fixB] : [])]; };   // 答錯的隊伍留在原位但變灰打叉；剛判過答錯時多一個「更正」
+  const bigPad = (text, color, key) => new Pad({pill:[1.5,.6], color, custom:(x,y,r) => { txt(text, x, y, {size:Math.max(14,r*.4), w:900, c:"#fff", maxW:r*2.7, stroke:"rgba(0,0,0,.35)", sw:3}); if(key) txt(key, x, y + r*.86, {size:Math.max(12,r*.25), w:700, c:"#fff", a:.6}); }});   // 加賽的大按鈕，下面小字是鍵盤快捷鍵
   const s = {noBgm:true, guard:true, game:true, pads:[], ot:{entry, undo:() => unscore()},
     layout(){ const cx = W/2, short = W >= H && H < 520, mw = Math.min(W-32-2*(48*u+30), 720); s.hy = short ? insT+34 : Math.max(insT+62*u+14, W < 700 ? muteBtn.y + muteBtn.r + 16 : 0); s.qy = s.hy + (short ? 34 : 50*u+26);   // 和一般答題同樣的位置：hy 是一般答題放進度格子的那一行（窄螢幕時移到右上角按鈕下面），qy 是題目
-      const bot = H - insB - (W < 700 ? 104 : 60), list = s.pads.filter(p => p !== playB && p !== jumpB), pr = clamp(Math.min((W-32)/(list.length*2.9+.2), 40*u+14), 20, 56);
-      list.forEach((p,i) => { p.r = pr; p.x = cx + (i-(list.length-1)/2)*pr*2.9; p.y = bot - pr*.55; }); s.bnY = bot - pr*1.4 - 22;
-      const big = q && (q.grid || q.song || q.boxes || q.cards), gap = big && !(q && (q.boxes || q.cards)) ? Math.max(48, 52*u) : 30, room = (!q ? 0 : q.grid ? Math.min(H*.3, 220) : q.boxes ? Math.min(H*.22, 150) : q.cards ? Math.min(H*.3, 180) : q.song ? 220 : Math.max(96,110*u)*.9) + gap;   // 選項最少要有的高度：題目太長、放不下這麼多時才把題目字縮小
+      const bot = H - insB - (W < 700 ? 104 : 60), all = s.pads.filter(p => p !== playB && p !== jumpB), list = all.filter(p => !p.sec), sec = all.filter(p => p.sec), pr = clamp(Math.min((W-32)/(list.length*3.3+.2), 44*u+16), 22, 64);
+      list.forEach((p,i) => { p.r = pr; p.x = cx + (i-(list.length-1)/2)*pr*3.3; p.y = bot - pr*.55; }); s.bnY = bot - pr*1.4 - 22;
+      const sr = clamp(18*u+8, 20, 28); sec.forEach((p,i) => { p.r = sr; p.x = cx + (i-(sec.length-1)/2)*sr*2.8; p.y = H - insB - sr*.66 - 6; });   // 「選錯隊伍」「更正」是少用的補救按鈕，縮小放在最下面
+      const big = q && (q.grid || q.song || q.boxes || q.cards), gap = big && !(q && (q.boxes || q.cards)) ? Math.max(48, 52*u) : 30, room = (!q ? 0 : q.grid ? Math.min(H*.3, 220) : q.boxes ? Math.min(H*.22, 150) : q.cards ? Math.min(H*.3, 180) : q.song ? Math.min(H*.42, 320) : Math.max(96,110*u)*.9) + gap;   // 選項最少要有的高度：題目太長、放不下這麼多時才把題目字縮小
       let qs = Math.max(17, 24*u), os;   // 和一般答題的題目一樣大
       for(;;){ os = Math.max(16, qs*.7); qLines = q ? wrap(q.q, mw, `900 ${qs}px ${CJK}`) : []; oLines = q ? q.opts.flatMap(o => wrap(o, mw, `700 ${os}px ${CJK}`)) : [];   // 題目太長就把字縮小，直到放得下
         if(s.qy + qLines.length*qs*1.35 + oLines.length*os*1.45 + room <= s.bnY || qs <= 15) break; qs *= .94; }
@@ -2160,31 +2173,44 @@ function OTBuzz(entry){
     exit(){ pl.stop(); },
     onBg(x,y){ if(q && q.song) seekTimeline(s.tl, pl, x, y); },
     onPause(on){ if(!q || !q.song) return; if(on){ resumeAfter = pl.playing; pl.pause(); } else if(resumeAfter){ resumeAfter = false; pl.play(); } },
+    onKey(e){ const k = e.key, press = p => { if(p && s.pads.includes(p) && !p.dim){ e.preventDefault(); p.autoDown = .15; s.onPad(p); } };   // 鍵盤：空白鍵／Enter 開始搶答或公布答案，數字鍵選隊伍，Y 答對、N 答錯
+      if(k === " " || k === "Enter"){ e.preventDefault(); if(phase === "read") press(goB); else if(phase === "timeup") press(revB); return; }
+      if(phase === "ask" && /^[1-9]$/.test(k)) return press(teamB[+k - 1]);
+      if(phase === "answer"){ if(/^y$/i.test(k)) press(okB); else if(/^n$/i.test(k)) press(noB); } },
     onPad(p){
+      if(p.dim) return;
       if(p === playB){ pl.toggle(); return; } if(p === jumpB){ pl.jump(); return; }
       if(p === fixB){ SFX.pop(); return fix(); }
-      if(phase === "ask"){ const i = teamB.indexOf(p); if(i < 0) return; SFX.boom(); shake = 8; who = ids[i]; last = null; tm.stop(); phase = "answer"; banner = {text:`【${S.teams[who].name}】搶到了！`, color:C.gold}; if(q.song) pl.pause(); setPads([okB, noB, pickB]); return; }   // 有人搶到就先停歌
+      if(phase === "read" && p === goB) return startBuzz();
+      if(phase === "ask"){ const i = teamB.indexOf(p); if(i < 0) return; SFX.boom(); shake = 8; who = ids[i]; last = null; tm.stop(); phase = "answer"; banner = {text:`【${S.teams[who].name}】搶答！`, color:"#fff", band:TC[i % TC.length]}; if(q.song) pl.pause(); setPads([okB, noB, pickB]); return; }   // 有人搶到：倒數和歌都先停，整排換成這隊的顏色
       if(phase === "answer"){ if(p === okB) return win(); if(p === noB) return wrong();
-        if(p === pickB){ SFX.pop(); tm.resume(); phase = "ask"; who = -1; banner = null; if(q.song) pl.play(); setPads(askPads()); } return; }   // 選錯隊伍：回到還沒有人搶到
-      if((phase === "timeout" || phase === "dead") && p === endB){ SFX.pop(); qi >= RL.length-1 ? soldOut() : ask(); return; }
+        if(p === pickB){ SFX.pop(); resumeAsk(); } return; }   // 選錯隊伍：回到還沒有人搶到
+      if(phase === "timeup" && p === revB){ SFX.pop(); soldOut(); reveal(); return; }
       if(phase === "out" && p === stopB){ SFX.pop(); openConfirm({title:"要結束加賽嗎？", sub:"照目前分數直接進最終結算，同分的隊伍並列", no:["取消"], yes:["結束","加賽"], yesColor:"#8b7bff", onYes:() => { closeGuard(); endOT(); }}); return; }
       if(phase === "out" && p === moreB){ SFX.pop(); if(pv) returnFromPreview(); else go(OTPick); return; }
       if(phase === "won" && p === winB){ SFX.pop(); if(pv) return returnFromPreview(); const auto = OT.auto; OT = null; go(() => Final(auto)); } },
-    update(){ tm.step(); pl.step(); },
+    update(){ tm.step(); pl.step(); if(phase === "wrongShow" && T - wrongAt > 1.8) resumeAsk(); },   // 答錯的叉叉停 1.8 秒，再讓其他隊繼續搶
     draw(){
       txt(`加賽　${otVs()}`, W/2, s.hy, {size:Math.max(14,16*u+2), w:900, c:C.gold, maxW:W-32-2*(48*u+30), glow:10, gc:"#ff2d3d"});   // 頂端只留一行對戰隊伍
-      if(q && phase !== "out"){
+      if(q){
         qLines.forEach((l,i) => txt(l, W/2, s.qy + i*s.qs*1.35, {size:s.qs, w:900, c:"#fff", stroke:"rgba(0,0,0,.7)", sw:7}));
         oLines.forEach((l,i) => txt(l, W/2, s.qy + (qLines.length - .3)*s.qs*1.35 + (i+.5)*s.os*1.45, {size:s.os, w:700, c:"#ffe3b0", stroke:"rgba(0,0,0,.7)", sw:5}));
         if(q.grid) drawGrid(); if(q.boxes) drawBoxes(); if(q.cards) drawCards();
-        if(q.song && s.tl){ if(!ansAt) txt(pl.err || (pl.playing ? "♪ 播放中" : "⏸ 已暫停"), W/2, (s.midTop + s.tl.y)/2, {size:Math.max(18,26*u), w:900, c:pl.err ? "#ff9aa8" : C.gold, a:pl.err ? 1 : pl.playing ? .6 + pulse*.4 : .5, glow:pl.playing ? 14 : 0, maxW:W-32});
-          drawTimeline(s.tl, pl); } }
-      if(banner){ txt(banner.text, W/2, s.bnY, {size:Math.max(22,32*u+6), w:900, c:banner.color, stroke:"rgba(0,0,0,.8)", sw:8, maxW:W-32});
+        if(q.song && s.tl){ const pw = Math.min(W-32, 640), mp = {x:W/2-pw/2, y:s.midTop, w:pw, h:s.tl.y - 30 - s.midTop};   // 和一般猜歌一樣的黑膠播放面板
+          if(mp.h > 50){ g.save(); g.fillStyle = "rgba(0,0,0,.45)"; g.strokeStyle = C.cyan; g.lineWidth = 2; g.beginPath(); g.roundRect(mp.x,mp.y,mp.w,mp.h,10); g.fill(); g.stroke(); g.restore(); songViz(mp, pl.playing, ansAt ? .15 : pl.err ? .3 : 1);
+            if(!ansAt) txt(phase === "read" ? "按「開始搶答」開始播放" : pl.err || (pl.playing ? "♪ 播放中" : "⏸ 已暫停"), W/2, mp.y + Math.max(16, mp.h*.12), {size:Math.max(13, Math.min(mp.h*.12, 22*u+4)), w:900, c:pl.err ? "#ff9aa8" : "#fff", maxW:pw-24}); }
+          if(phase !== "read") drawTimeline(s.tl, pl); } }
+      if(phase === "read" && goB) txt("主持人念完題目後按下", W/2, goB.y - goB.r*.6 - 18, {size:Math.max(13,15*u+2), w:700, c:"#ffd0d0", a:.8});
+      if(banner){ const bs = Math.max(22,32*u+6); if(banner.band){ g.save(); g.globalAlpha = .92; g.fillStyle = banner.band; g.fillRect(0, s.bnY - bs*.95, W, bs*1.9); g.restore(); }   // band：整排換成隊伍顏色（搶到）、紅色（答錯）、金色（勝出）
+        txt(banner.text, W/2, s.bnY, {size:bs, w:900, c:banner.color, stroke:"rgba(0,0,0,.8)", sw:8, maxW:W-32});
         if(banner.sub) txt(banner.sub, W/2, s.bnY - Math.max(36,40*u), {size:Math.max(16,20*u+2), w:900, c:"#fff", stroke:"rgba(0,0,0,.8)", sw:6, maxW:W-32}); }
       if(ansAt && !q.grid && !q.boxes && !q.cards){ const k = easeOut(clamp((T-ansAt)/.35,0,1)), pw = Math.min(W-32,560), ph = Math.max(96,110*u), cy = q.song && s.tl ? (s.midTop + s.tl.y)/2 - 6 : (s.midTop + s.midBot)/2, as = Math.max(26,40*u+6);   // 答案卡：答對、全部答錯或時間到才公布（答錯時不公布，其他隊還能搶）
         g.save(); g.globalAlpha = k; g.translate(W/2,cy); g.scale(.6+.4*k,.6+.4*k); g.fillStyle = "rgba(20,4,10,.88)"; g.strokeStyle = C.gold; g.lineWidth = 4; g.shadowColor = C.gold; g.shadowBlur = 24; g.beginPath(); g.roundRect(-pw/2,-ph/2,pw,ph,16); g.fill(); g.stroke(); g.restore();
         txt("答案", W/2, cy - ph*.26, {size:Math.max(13,14*u+2), w:700, c:"#ffd0d0", ls:4, a:k}); txt(q.answer, W/2, cy + ph*.12, {size:as, w:900, c:C.gold, maxW:pw-32, glow:16, a:k, sc:.6+.4*k}); }
-      tm.draw(); } };
+      if(phase === "wrongShow"){ const k = easeOut(clamp((T-wrongAt)/.25,0,1)); txt("✕", W/2, (s.midTop+s.midBot)/2, {size:Math.min(H*.35, 260)*(1.6-.6*k), w:900, c:C.red, a:1 - clamp((T-wrongAt-1.2)/.6,0,1), glow:30, gc:C.red, stroke:"#fff", sw:10}); }
+      tm.draw(); },
+    over(){ teamB.forEach(p => { if(p.dim && s.pads.includes(p)) txt("✕", p.x, p.y, {size:p.r*1.1, w:900, c:"#ff5a6e", a:.9, stroke:"rgba(0,0,0,.6)", sw:4}); });   // 答錯的隊伍打叉
+      if(flashAt && T - flashAt < 1.2){ const a2 = T - flashAt, k = easeOut(clamp(a2/.25,0,1)), sz = Math.min(W*.13, 110*u); txt("搶答開始！", W/2, H*.45, {size:sz, w:900, c:"#fff", sc:1 + (1-k)*1.5, a:1 - clamp((a2-.8)/.4,0,1), stroke:"#5a0010", sw:sz*.12, glow:30, gc:"#ff2d3d"}); } } };
   function drawGrid(){ const r = q.grid, top = s.midTop, bot = s.midBot, cs = Math.max(30, Math.min((bot-top)/3.08, (W-32)/3.08, 260)), sz = cs*.49, show = ansAt > 0;   // 公布前只看照片；公布後標出符合條件的格子，或在每張下面寫答案
     r.cells.forEach((cell,i) => { const x = W/2 + (i%3-1)*cs*1.04, y = (top+bot)/2 + (Math.floor(i/3)-1)*cs*1.04, hit = r.targets.includes(i);
       g.save(); if(show && r.mode !== "name" && !hit) g.globalAlpha = .3; drawFace(x,y,sz,cell); g.restore();
@@ -2196,22 +2222,25 @@ function OTBuzz(entry){
       giftPad(W/2 + (c-(cols-1)/2)*r*2.3, (top+bot)/2 + (rw-(rows-1)/2)*r*2.3, r, {color:[C.cyan,C.violet,C.gold,C.green][i], idx:i, text:t, open:ansAt && hit ? o : 0, rv:ansAt && hit ? o : 0, state:ansAt && hit ? "win" : "", dim:!!ansAt && !hit}); }); }
   function drawCards(){ const shown = ansAt > 0, as = Math.max(20, 28*u+4); if(shown) txt(q.order, W/2, s.midTop + as*.6, {size:as, w:900, c:C.gold, glow:12, stroke:"rgba(0,0,0,.7)", sw:6, maxW:W-32}); sortLayout(q.cards, s.midTop + as*1.5, s.midBot, shown); q.cards.forEach(c => { c.x += (c.tx - c.x)*.15; c.y += (c.ty - c.y)*.15; sortCard(c, shown); }); }   // 和一般答題一樣的排序卡片：公布時排回正確順序
   function reveal(){ ansAt = T; if(q.sub && banner) banner.sub = q.sub; }   // 九宮格、選擇題、排序：答案寫在橫幅上方，不用答案卡蓋住盒子、卡片或照片
-  function ask(){ qi++; q = RL[qi]; phase = "ask"; who = -1; out = []; banner = null; ansAt = 0;
-    teamB = ids.map((ti,k) => miniPad(S.teams[ti].name, TC[k % TC.length])); okB = miniPad("答對",C.green); noB = miniPad("答錯",C.coral); endB = miniPad("答題結束","#5b6b7c"); fixB = iconPill("back","更正","#5b6b7c"); pickB = miniPad("選錯隊伍","#5b6b7c"); last = null;
-    if(q.song){ bossMusic(false); jumpB = iconPill("restart","換段落","#4aa3df"); playB = iconPill(() => pl.playing ? "pause" : "play", () => pl.playing ? "暫停" : "播放", "#4aa3df"); pl.load(q.song); }   // 猜歌時先關掉加賽配樂
-    setPads(teamB); tm.start(); SFX.boom(); if(!q.song) speak(q.q); }
-  function soldOut(){ phase = "out"; banner = {text:"這一題沒有隊伍答對，還沒分出勝負", color:"#ffd0d0"}; moreB = miniPad(pv ? "回到題庫" : "再抽一題",C.coral); stopB = miniPad("結束加賽","#8b7bff"); setPads(pv ? [moreB] : [moreB, stopB]); }
+  function ask(){ qi++; q = RL[qi]; phase = "read"; who = -1; out = []; banner = null; ansAt = 0; flashAt = 0;
+    teamB = ids.map((ti,k) => bigPad(S.teams[ti].name, TC[k % TC.length], String(k+1))); okB = bigPad("答對",C.green,"Y"); noB = bigPad("答錯",C.coral,"N"); goB = bigPad("開始搶答",C.green,"空白鍵"); revB = bigPad("公布答案","#4aa3df","空白鍵");
+    fixB = iconPill("back","更正","#5b6b7c"); fixB.sec = true; pickB = miniPad("選錯隊伍","#5b6b7c"); pickB.sec = true; last = null;
+    if(q.song){ bossMusic(false); jumpB = iconPill("restart","換段落","#4aa3df"); playB = iconPill(() => pl.playing ? "pause" : "play", () => pl.playing ? "暫停" : "播放", "#4aa3df"); }   // 猜歌時先關掉加賽配樂；歌要等按「開始搶答」才開始播
+    setPads([goB]); SFX.boom(); if(!q.song) speak(q.q); }
+  function startBuzz(){ phase = "ask"; flashAt = T; tm.start(); SFX.boom(); shake = 10; redFlash = .3; if(q.song) pl.load(q.song); setPads(askPads()); }   // 開始搶答：倒數開始、猜歌開始播、閃出「搶答開始！」
+  function resumeAsk(){ tm.resume(); phase = "ask"; who = -1; banner = null; if(q.song) pl.play(); setPads(askPads()); }   // 答錯或選錯隊伍後：倒數從停下的秒數繼續，其他隊繼續搶
+  function soldOut(keep){ phase = "out"; if(!keep) banner = {text:"沒有隊伍答對，還沒分出勝負", color:"#ffd0d0"}; moreB = bigPad(pv ? "回到題庫" : "再抽一題",C.coral); stopB = bigPad("結束加賽","#8b7bff"); setPads([...(pv ? [moreB] : [moreB, stopB]), ...(last != null ? [fixB] : [])]); }   // 題目和答案留在畫面上
   function wrong(){ SFX.bad(); shake = 12; redFlash = .35; out.push(who); last = who;
-    if(out.length >= ids.length){ tm.stop(); phase = "dead"; banner = {text:"全部答錯！", color:C.red}; reveal(); setPads([fixB, endB]); }
-    else { tm.resume(); phase = "ask"; banner = {text:`【${S.teams[who].name}】答錯，這題不能再搶`, color:C.red}; if(q.song) pl.play(); setPads(askPads()); } }   // 答錯：倒數從搶到時停下的秒數繼續
+    if(out.length >= ids.length){ tm.stop(); banner = {text:"全部答錯！", color:"#fff", band:C.red}; soldOut(true); reveal(); }
+    else { phase = "wrongShow"; wrongAt = T; banner = {text:`【${S.teams[who].name}】答錯！`, color:"#fff", band:C.red}; setPads([fixB]); } }   // 答錯：大叉叉停一下，再自動回到搶答
   function unscore(){ if(!scored) return; scored = false; const t = S.teams[who]; t.score -= 1; const k = S.log.map(l => l.team === t.id && l.q === "加賽").lastIndexOf(true); if(k >= 0) S.log.splice(k,1); save(); }
   function fix(){   // 更正：把上一個判定反過來。判答對 → 改成答錯；判答錯 → 改成這隊答對
     if(phase === "won"){ unscore(); ansAt = 0; return wrong(); }
     if(last == null) return; out.pop(); who = last; last = null; win(); }
   function win(){ tm.stop(); const t = S.teams[who]; if(!pv){ t.score += 1; S.log.push({run:S.run, team:t.id, q:"加賽", score:1}); scored = true; save(); }
-    phase = "won"; banner = {text:`【${t.name}】勝出！`, color:C.gold}; reveal(); winB = miniPad(pv ? "回到題庫" : "最終結算",C.gold); setPads([fixB, winB]);
+    phase = "won"; banner = {text:`【${t.name}】勝出！`, color:"#fff", band:"#b8862f"}; reveal(); winB = bigPad(pv ? "回到題庫" : "最終結算",C.gold); setPads([winB, fixB]);
     SFX.win(); shake = 18; for(let k=0;k<6;k++) setTimeout(() => burst(W*(.15+Math.random()*.7),H*.3,60,[C.gold,"#fff","#ff2d3d"],11,1.6,.2), k*180); }
-  function timeUp(){}   // 時間到：只響聲、數字停在 0，不公布答案也不結束這題，主持人照常判定
+  function timeUp(){ if(phase !== "ask") return; phase = "timeup"; banner = {text:"時間到！", color:"#fff", band:"#5b6b7c"}; if(q.song) pl.pause(); setPads([revB]); }   // 時間到沒人搶：主持人按「公布答案」
   return s;
 }
 
