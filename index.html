@@ -355,8 +355,12 @@ function txt(s,x,y,o={}){
 }
 function wrap(s,maxW,font){ g.save(); g.font = font; const out = []; let line = "";
   const WD = /[\w'’\uAC00-\uD7A3]/;   // 英文、數字、韓文單字不從中間斷開，改在前一個空白換行（中文照字斷）
+  const NS = /[，。、；：！？）」』】》〉…～％]/, NO = /[（「『【《〈]/;   // NS：不能放行首的標點，NO：不能留在行尾的左括號
   for(const ch of s){ if(g.measureText(line+ch).width > maxW && line){ const k = WD.test(line.slice(-1)) && WD.test(ch) ? line.lastIndexOf(" ") : -1;
-      if(k > 0){ out.push(line.slice(0,k)); line = line.slice(k+1) + ch; } else { out.push(line); line = ch === " " ? "" : ch; } } else line += ch; }
+      if(k > 0){ out.push(line.slice(0,k)); line = line.slice(k+1) + ch; }
+      else { const L = [...line], nx = ch === " " ? [] : [ch];   // 句號、逗號、右括號不放行首，左括號不留行尾：把前一行最後的字一起帶到下一行
+        while(L.length > 1 && (NS.test(nx[0] || "") || NO.test(L[L.length-1]))) nx.unshift(L.pop());
+        out.push(L.join("")); line = nx.join(""); } } else line += ch; }
   out.push(line); g.restore(); return out; }
 function hat(x,y,s,flip,rot){ g.save(); g.translate(x,y); g.rotate(rot); g.scale(flip*s/60, s/60);
   g.fillStyle = "#e11d2e"; g.beginPath(); g.moveTo(8,38); g.quadraticCurveTo(10,8,40,6); g.quadraticCurveTo(34,20,52,38); g.closePath(); g.fill();
