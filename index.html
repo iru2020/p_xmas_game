@@ -813,9 +813,12 @@ function hud(){
 function pos(e){ const r = cv.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; }
 const hitPad = p => allPads().slice().reverse().find(d => !d.hidden && d.hit(p.x,p.y));
 cv.tabIndex = 0;
-function toggleMute(){ muted = !muted; if(muted && TTS) TTS.cancel(); MUSIC.muted = muted; themeWant(!(scene && scene.noBgm), true); if(!muted) SFX.pop(); }
+function toggleMute(){ muted = !muted; if(muted && TTS) TTS.cancel(); MUSIC.muted = muted; themeWant(!(scene && scene.noBgm), true); songOut(); if(!muted) SFX.pop(); }
 function applyCfg(){ MUSIC.volume = CFG.music; if(SFXM) SFXM.gn.gain.value = CFG.sfx; $("#sw").style.display = CFG.sw ? "" : "none"; themeWant(!(scene && scene.noBgm), true); }
-function ytVol(){ if(YTP.p && YTP.p.setVolume) YTP.p.setVolume(Math.round(CFG.song*100)); }   // 猜歌正在播時拖動猜歌音量，馬上生效（只在使用者操作時呼叫，此時 YTP 已宣告）
+// 猜歌的聲音（YouTube、上傳音檔、占位旋律）在載入時只讀一次靜音和音量，所以切換靜音或拖音量時要在這裡重新套用到正在用的播放器
+// 只在使用者操作時呼叫，此時 YTP、SONGP 已宣告。YTP.quiet：正在靜音讀取歌單，讀完會自己恢復
+let SONGP = null;
+function songOut(){ if(YTP.p && YTP.p.setVolume && !YTP.quiet){ YTP.p.setVolume(Math.round(CFG.song*100)); muted ? YTP.p.mute() : YTP.p.unMute(); } if(SONGP) SONGP.out(); }
 function saveCfg(){ try{ localStorage.setItem("pkq-cfg", JSON.stringify(CFG)); }catch(e){} }
 function syncCfgUi(){ $("#cfgMusic").value = Math.round(CFG.music*100); $("#cfgMusicV").textContent = Math.round(CFG.music*100); $("#cfgSong").value = Math.round(CFG.song*100); $("#cfgSongV").textContent = Math.round(CFG.song*100); $("#cfgSfx").value = Math.round(CFG.sfx*100); $("#cfgSfxV").textContent = Math.round(CFG.sfx*100);
   $("#cfgMute").checked = muted; $("#cfgCalm").checked = CFG.calm; $("#cfgSw").checked = CFG.sw;
@@ -826,7 +829,7 @@ if(TTS) TTS.addEventListener("voiceschanged", () => { if(!$("#cfg").hidden) voic
 function openCfg(){ syncCfgUi(); $("#cfg").hidden = false; SFX.pop(); }
 function closeCfg(){ $("#cfg").hidden = true; cv.focus({preventScroll:true}); }
 $("#cfgMusic").oninput = e => { CFG.music = e.target.value/100; $("#cfgMusicV").textContent = e.target.value; applyCfg(); saveCfg(); };
-$("#cfgSong").oninput = e => { CFG.song = e.target.value/100; $("#cfgSongV").textContent = e.target.value; ytVol(); saveCfg(); };
+$("#cfgSong").oninput = e => { CFG.song = e.target.value/100; $("#cfgSongV").textContent = e.target.value; songOut(); saveCfg(); };
 $("#cfgSfx").oninput = e => { CFG.sfx = e.target.value/100; $("#cfgSfxV").textContent = e.target.value; applyCfg(); saveCfg(); };
 $("#cfgSfx").onchange = () => SFX.pop();
 $("#cfgMute").onchange = e => { if(e.target.checked !== muted) toggleMute(); };
@@ -836,7 +839,7 @@ $("#cfgVoice").onchange = e => { CFG.voice = e.target.value; saveCfg(); speak("�
 $("#cfgRate").oninput = e => { CFG.rate = +e.target.value; $("#cfgRateV").textContent = CFG.rate.toFixed(1) + "x"; saveCfg(); };
 $("#cfgSay").onclick = () => speak("台灣羽球男雙組合麟洋配，在 2024 年巴黎奧運成功衛冕金牌。", true);
 $("#cfgSw").onchange = e => { CFG.sw = e.target.checked; applyCfg(); saveCfg(); };
-$("#cfgReset").onclick = () => { Object.assign(CFG, CFG_DEF); applyCfg(); ytVol(); saveCfg(); syncCfgUi(); };
+$("#cfgReset").onclick = () => { Object.assign(CFG, CFG_DEF); applyCfg(); songOut(); saveCfg(); syncCfgUi(); };
 $("#cfgClose").onclick = closeCfg;
 $("#cfg").addEventListener("pointerdown", e => { if(e.target.id === "cfg") closeCfg(); });
 if(document.fullscreenEnabled){ $("#cfgFs").onclick = () => { try{ document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }catch(e){} }; } else $("#cfgFsRow").hidden = true;
@@ -1544,9 +1547,9 @@ function setSongList(v){ SONGLIST = v || ""; try{ SONGLIST ? localStorage.setIte
 async function playlistIds(){ const id = listId(SONGLIST); if(!id) return []; if(PL.id === id && PL.ids.length) return PL.ids;
   const p = await ytReady(), keep = YTP.onErr; let ids = [], code = null; YTP.onErr = c => { code = c; };
   for(const how of ["cuePlaylist","loadPlaylist"]){   // 先用不播放的方式讀；讀不到再實際載入一次（靜音，讀到就停）
-    code = null; if(how === "loadPlaylist") p.mute(); p[how]({listType:"playlist", list:id});
+    code = null; if(how === "loadPlaylist"){ YTP.quiet = true; p.mute(); } p[how]({listType:"playlist", list:id});
     for(let i=0;i<30 && !ids.length && code === null;i++){ await new Promise(r => setTimeout(r,500)); ids = p.getPlaylist() || []; }
-    if(how === "loadPlaylist"){ p.stopVideo(); if(!muted) p.unMute(); } if(ids.length) break; }
+    if(how === "loadPlaylist"){ p.stopVideo(); YTP.quiet = false; if(!muted) p.unMute(); } if(ids.length) break; }
   YTP.onErr = keep; PL.id = id; PL.ids = ids;
   PL.err = ids.length ? "" : location.protocol === "file:" ? "這個頁面是直接開檔案，YouTube 不允許播放。請用 http://localhost:8000/ 或上線後的網址開" : code != null ? `YouTube 回傳錯誤 ${code}` : "等了 30 秒，YouTube 都沒有回傳歌單內容";
   return ids; }
@@ -1600,7 +1603,7 @@ function songPlayer(){ let r = null, el = null, yt = null, bus = null, playing =
     err:"",   // 播不出來的原因，顯示在播放面板上（不然畫面會一直停在「載入中」）
     dur(){ return yt ? (yp() ? yp().getDuration() : 0) : el ? (el.duration || 0) : dur; },
     pos(){ if(yt) return yp() ? yp().getCurrentTime() : 0; if(el) return el.currentTime; return playing ? Math.min(dur, pos0 + (T - t0)) : pos0; },
-    load(round){ P.stop(); const my = ++gen; r = round; P.err = "";
+    load(round){ P.stop(); const my = ++gen; r = round; P.err = ""; SONGP = P;
       if(r.list && !r.yt){ yt = null; el = null; dur = 0; playing = true;   // 歌單模式：先從歌單抽一首，再照一般 YouTube 的方式播放
         nextListSong().then(v => { if(my !== gen) return; if(!v){ playing = false; P.err = `讀不到猜歌歌單裡的歌（${PL.err || "歌單是空的"}）`; return; }
             r.yt = v; r.title = ""; fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + v)).then(x => x.ok ? x.json() : null).then(j => { if(j && !r.title) r.title = j.title; }).catch(() => {});
@@ -1624,6 +1627,7 @@ function songPlayer(){ let r = null, el = null, yt = null, bus = null, playing =
     toggle(){ if(playing) P.pause(); else P.play(P.pos() >= P.dur() - .05 ? 0 : null); },
     jump(){ const d = P.dur(); if(d) P.play(d*Math.random()*.9); },
     seek(f){ const d = P.dur(); if(d) P.play(f*d); },
+    out(){ if(el){ el.volume = CFG.song; el.muted = muted; } else if(!yt && playing) P.play(P.pos()); },   // 占位旋律的音是播放時一次排好的，切換靜音後從目前位置重排
     stop(){ playing = false; gen++; YTP.onPlay = null; YTP.onErr = null; stopNodes(); },
     step(){ if(!yt && !el && playing && P.pos() >= dur - .001){ pos0 = dur; playing = false; stopNodes(); } } };
   return P; }
