@@ -2001,24 +2001,35 @@ async function startSync(){
 }
 let S = load() || fresh(), CUR = null; S.runCats = S.runCats || [];   // 舊版存檔沒有 runCats
 const curTeam = () => S.teams[S.turn];
-// 可抽的題目：① 這一 run 已有隊伍選過的分類整類鎖住 ② 這一隊在任何 run 選過的分類也鎖住（所以每隊每個分類最多選一次）③ 任何一隊選過的題目（答對答錯都算）全部從題庫拿掉，其他隊之後也抽不到
+// 可抽的題目有兩條規則，題目不夠分時會依序放寬，目標是用完題庫（留給加賽的題目除外），每隊答一樣多題
+// ① 同一 run 裡一個分類只能有一隊選
+// ② 每隊要先把還有題目的分類各選過一次，才能重複選同一個分類
+// 等級 0 兩條都守，等級 1 只守 ②，等級 2 都不管。從等級 0 開始試，這一 run 剩下的隊伍都分得到題目就用那一級。
+// 任何一隊選過的題目（答對答錯都算）都從題庫拿掉，其他隊之後也抽不到。剩下的題目夠每隊一題時，等級 2 一定分得完
 const teamCats = t => t.used.map(id => (BANK.find(q => q.id === id) || {}).cat);
 const usedAny = id => S.teams.some(x => x.used.includes(id));
-const teamLeft = t => { const tc = teamCats(t); return BANK.filter(q => q.type !== "buzz" && !tc.includes(q.cat) && !usedAny(q.id)); };
-const avail = t => teamLeft(t).filter(q => !S.runCats.includes(q.cat) && !S.runUsed.includes(q.id));
-const availCat = (t,ci) => avail(t).filter(q => q.cat === ci);
-// 這一 run 從第 from 隊到最後一隊，能不能每隊各分到一個不同的分類（同一 run 一個分類只能一隊選）。ex：假設已被選走的分類
-// 做法是二分圖匹配：分類最多 6 個、隊伍最多 6 隊，直接用遞迴找增廣路徑
-function runFits(from, ex = []){ const taken = new Set([...S.runCats, ...ex]), teams = S.teams.slice(from), owner = {};
-  const opts = teams.map(t => CATS.map((c,k) => k).filter(k => !taken.has(k) && availCat(t,k).length));
-  const tryT = (i, seen) => opts[i].some(k => { if(seen.has(k)) return false; seen.add(k); if(owner[k] == null || tryT(owner[k], seen)){ owner[k] = i; return true; } return false; });
+const live = (ex = []) => { const L = BANK.filter(q => q.type !== "buzz" && !usedAny(q.id)); ex.forEach(k => { const i = L.findIndex(q => q.cat === k); if(i >= 0) L.splice(i,1); }); return L; };   // ex：假設已被選走的分類，各扣一題
+function catOK(t, k, lvl, L){ if(!L.some(q => q.cat === k)) return false; if(lvl >= 2) return true;
+  const tc = teamCats(t), n = j => tc.filter(c => c === j).length, mn = Math.min(...CATS.map((c,j) => j).filter(j => L.some(q => q.cat === j)).map(n));
+  return n(k) <= mn && (lvl >= 1 || !S.runCats.includes(k)); }
+// 這一 run 從第 from 隊到最後一隊，在等級 lvl 下能不能每隊各分到一題。二分圖匹配：等級 0 每個分類只能給一隊，其他等級給到題目用完為止
+function runFits(from, ex = [], lvl = 0){ const L = live(ex), teams = S.teams.slice(from), owner = {};
+  const cap = k => lvl ? L.filter(q => q.cat === k).length : S.runCats.includes(k) || ex.includes(k) ? 0 : 1;
+  const opts = teams.map(t => CATS.map((c,k) => k).filter(k => cap(k) > 0 && catOK(t, k, lvl, L)));
+  const tryT = (i, seen) => opts[i].some(k => { if(seen.has(k)) return false; seen.add(k); const o = owner[k] || (owner[k] = []);
+    if(o.length < cap(k)){ o.push(i); return true; }
+    const x = o.findIndex(j => tryT(j, seen)); if(x < 0) return false; o[x] = i; return true; });
   return teams.every((_,i) => tryT(i, new Set())); }
-// 輪到的隊伍若已沒題可抽就往後找；本 run 剩下的隊伍都沒題可抽就開新 run；所有隊伍都沒有題目了就回傳 false（進入最終結算）
-// 第 2 run 起，新的一 run 開始前若剩下的題目不夠每一隊各答一題，也提早結算，讓每隊答題數一樣。第 1 run 不檢查，題庫還很少時也能先玩
+const runLvl = (from = S.turn) => [0,1].find(l => runFits(from, [], l)) ?? 2;
+const avail = t => { const i = S.teams.indexOf(t), lvl = runLvl(i), L = live(); return L.filter(q => catOK(t, q.cat, lvl, L)); };
+const availCat = (t,ci) => avail(t).filter(q => q.cat === ci);
+// 輪到的隊伍若沒題可抽就往後找；本 run 剩下的隊伍都沒題可抽就開新 run
+// 第 2 run 起，新的一 run 開始前，剩下能當加賽題的題目扣掉 OT_RESERVE 題後，不夠每一隊各答一題就結算，讓每隊答題數一樣。第 1 run 不檢查，題庫還很少時也能先玩
+// 加賽是從比賽沒抽到的題目裡出題（見 otPool），所以要留一些。節奏題不能當加賽題，不算在裡面
+const OT_RESERVE = 3;
 function settleTurn(){
-  if(!S.teams.some(t => teamLeft(t).length)){ save(); return false; }
-  for(let pass=0; pass<2; pass++){
-    if(S.run > 1 && S.turn === 0 && !S.runCats.length && !runFits(0)){ save(); return false; }
+  for(let pass=0; pass<2; pass++){ const n = live().length;
+    if(!n || (S.run > 1 && S.turn === 0 && !S.runCats.length && live().filter(q => OT_TYPES.includes(q.type)).length - OT_RESERVE < S.teams.length)){ save(); return false; }
     for(let i=S.turn; i<S.teams.length; i++) if(avail(S.teams[i]).length){ S.turn = i; save(); return true; }
     S.run++; S.turn = 0; S.runUsed = []; S.runCats = [];
   }
@@ -2068,10 +2079,10 @@ function Home(){
   if(S.phase === "play" && BANK.some(q => q.type !== "buzz") && !settleTurn()){ S.phase = "done"; save(); }   // 題庫是空的（出題表單還沒有題目）不算打完，不進結算或加賽
   const team = curTeam(), pre = S.phase === "order";   // pre：還沒抽答題順序（分隊設定按「確認，開始比賽」之後），首頁先當主視覺，分類不能選、會飄動
   // 這一 run 後面的隊伍都還分得到分類時，不讓這一隊選走會害後面某隊沒題目的分類
-  const guard = S.phase === "play" && runFits(S.turn), keep = k => guard && !runFits(S.turn+1, [k]);
+  const lvl = S.phase === "play" ? runLvl() : 0, keep = k => S.phase === "play" && !runFits(S.turn+1, [k], lvl);
   const cats = CATS.map((c,k) => { const total = BANK.filter(q => q.cat === k && q.type !== "buzz").length, left = S.phase === "play" ? availCat(team,k).length : 0, rsv = left > 0 && keep(k);
     return new Pad({shape:"hex",color:c.color,label:c.name,icon:c.icon,iconFn:c.logo ? pinkoiLogo : null,glowColor:c.glowColor,keepColor:!!c.logo,
-      sub: !total ? "SOON" : pre ? `共 ${total} 題` : teamCats(team).includes(k) ? "本隊已選過" : S.runCats.includes(k) ? "本 run 已選" : (rsv ? "留給後面的隊伍" : left ? `剩 ${left} 題` : "已選完"), dim:pre ? !total : !left || rsv, onDim:true, cid:k}); });
+      sub: !total ? "SOON" : pre ? `共 ${total} 題` : left ? (rsv ? "留給後面的隊伍" : `剩 ${left} 題`) : !live().some(q => q.cat === k) ? "已選完" : !lvl && S.runCats.includes(k) ? "本 run 已選" : "本隊已選過", dim:pre ? !total : !left || rsv, onDim:true, cid:k}); });
   const settle = miniPad("結算","#8b7bff"), teamsP = miniPad("隊伍","#4aa3df"), directB = miniPad("直接抽籤","#5b6b7c"), minis = pre ? [teamsP, directB] : [settle, teamsP];   // 直接抽籤：跳過隊伍介紹（排練用）
   const drawB = new Pad({pill:[1.7,.56], color:C.coral, custom:(x,y,r) => txt("介紹隊伍",x,y,{size:Math.max(15,r*.3),w:900,c:"#fff",stroke:"rgba(0,0,0,.3)",sw:3})});
   const s = {calm:true, home:true, pads:[...cats, ...minis, ...(pre ? [drawB] : [])],
